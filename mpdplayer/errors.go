@@ -1,15 +1,30 @@
 package mpdplayer
 
 import (
-	"strings"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+
+	"github.com/fhs/gompd/v2/mpd"
 )
 
+// ErrMPD is returned when MPD cannot be reached or fails a command.
+var ErrMPD = errors.New("mpd error")
+
+// isConnError reports whether err comes from the connection to MPD rather
+// than from MPD answering a command: the socket was closed, reset or broke.
 func isConnError(err error) bool {
-	if err == nil {
-		return false
+	var opErr *net.OpError
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &opErr)
+}
+
+// markMPDError wraps err with ErrMPD when MPD failed it. Other errors, from
+// the drive for instance, are returned as they are.
+func markMPDError(err error) error {
+	var mpdErr mpd.Error
+	if errors.As(err, &mpdErr) {
+		return fmt.Errorf("%w: %w", ErrMPD, err)
 	}
-	// Example: Check for common connection error messages
-	return strings.Contains(err.Error(), "broken pipe") ||
-		strings.Contains(err.Error(), "connection refused") ||
-		strings.Contains(err.Error(), "EOF")
+	return err
 }

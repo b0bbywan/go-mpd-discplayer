@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/b0bbywan/go-disc-cuer/config"
+	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
@@ -31,7 +32,7 @@ var AppVersion = "dev"
 
 // playerClient is the part of the MPD client the player drives.
 type playerClient interface {
-	StartDiscPlayback(device string) error
+	StartDiscPlayback(device, cuePath string) error
 	StartUSBPlayback(label string) error
 	StartPlayback(uri string) error
 	Stop() error
@@ -43,6 +44,11 @@ type playerClient interface {
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()
+}
+
+// cueResolver writes the CUE sheet of a disc and reads its metadata.
+type cueResolver interface {
+	Resolve(ctx context.Context, opts cue.Options) (*cue.Result, error)
 }
 
 // deviceMounter exposes USB devices to MPD.
@@ -57,6 +63,7 @@ type Player struct {
 	wg        *sync.WaitGroup
 	discSpeed int
 	Client    playerClient
+	Cuer      cueResolver // nil when the cuer config is invalid, discs then play without metadata
 	Notifier  *notifications.Notifier
 	Mounter   deviceMounter
 	scheduler *scheduler
@@ -116,11 +123,12 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		viper.GetString("MPDLibraryFolder"),
 		viper.GetString("MPDCueSubfolder"),
 	)
-	cuerConfig, err := config.NewConfig(AppName, AppVersion, cuerCacheLocation)
-	if err != nil {
+	var cuer cueResolver
+	if cuerConfig, err := config.NewConfig(AppName, AppVersion, cuerCacheLocation); err != nil {
 		log.Printf("Failed to create Cuer Config: %v", err)
+	} else {
+		cuer = cue.New(cuerConfig)
 	}
-	mpdClient.SetCuerConfig(cuerConfig)
 
 	mountConfig := mounts.NewMountConfig(
 		viper.GetString("MPDLibraryFolder"),
@@ -148,6 +156,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		wg:        &wg,
 		discSpeed: viper.GetInt("DiscSpeed"),
 		Client:    mpdClient,
+		Cuer:      cuer,
 		Notifier:  notifier,
 		Mounter:   mounter,
 		scheduler: scheduler,
@@ -245,10 +254,33 @@ func (p *Player) PlayDisc(drive string) error {
 	if err := hwcontrol.SetDiscSpeed(drive, p.discSpeed); err != nil {
 		log.Printf("warning: failed to set disc speed on %s: %v", drive, err)
 	}
-	if err := p.Client.StartDiscPlayback(drive); err != nil {
+	cuePath, err := p.resolveCue(drive)
+	if err != nil {
+		return err
+	}
+	if err := p.Client.StartDiscPlayback(drive, cuePath); err != nil {
 		return fmt.Errorf("error adding tracks: %w", err)
 	}
 	return nil
+}
+
+// resolveCue returns the path of the CUE sheet of the disc in drive, "" when
+// it cannot be resolved, the disc then playing without metadata. It fails
+// only when the player is closing: the disc may be a known one.
+func (p *Player) resolveCue(drive string) (string, error) {
+	if p.Cuer == nil {
+		return "", nil
+	}
+	res, err := p.Cuer.Resolve(p.ctx, cue.Options{Device: drive})
+	if err == nil {
+		return res.CuePath, nil
+	}
+	// ctx tells, not err: an HTTP timeout matches context.DeadlineExceeded too
+	if ctxErr := p.ctx.Err(); ctxErr != nil {
+		return "", fmt.Errorf("resolving the disc in %s: %w", drive, ctxErr)
+	}
+	log.Printf("warning: failed to resolve the CUE sheet of %s: %v", drive, err)
+	return "", nil
 }
 
 // PlayURL replaces the queue with url, a webradio for instance, and starts playback.

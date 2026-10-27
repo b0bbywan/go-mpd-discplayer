@@ -42,25 +42,22 @@ func (rc *ReconnectingMPDClient) execute(loadFunc func(*mpd.Client) error) error
 	// Ensure connection is valid
 	if rc.client == nil {
 		if err := rc.connectWithoutLock(); err != nil {
-			return fmt.Errorf("reconnection failed: %w", err)
+			return fmt.Errorf("%w: reconnection failed: %w", ErrMPD, err)
 		}
 	}
 
-	for {
-		if err := loadFunc(rc.client); err != nil {
-			if isConnError(err) {
-				log.Printf("Connection error detected: %v. Reconnecting...", err)
-				if reconnectErr := rc.Reconnect(); reconnectErr != nil {
-					return fmt.Errorf("reconnection failed: %w", reconnectErr)
-				}
-				// After reconnection, retry loadFunc
-				continue
-			}
-			// For non-connection errors, return immediately
-			return fmt.Errorf("function execution error: %w", err)
+	err := loadFunc(rc.client)
+	if isConnError(err) {
+		log.Printf("Connection error detected: %v. Reconnecting...", err)
+		if reconnectErr := rc.Reconnect(); reconnectErr != nil {
+			return fmt.Errorf("%w: reconnection failed: %w", ErrMPD, reconnectErr)
 		}
-		// If loadFunc succeeds, break the loop
-		break
+		// Retry once only: a network error that is not MPD's, from GNUDB
+		// for instance, would otherwise be retried forever
+		err = loadFunc(rc.client)
+	}
+	if err != nil {
+		return markMPDError(fmt.Errorf("function execution error: %w", err))
 	}
 	return nil
 }

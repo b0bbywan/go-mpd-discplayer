@@ -28,6 +28,9 @@ type fakeMPD struct {
 	commands  []string
 	// updating is the number of status calls that still report a database update
 	updating int
+	// noStorage makes MPD run without storage, as a proxy database setup
+	// without music_directory does
+	noStorage bool
 }
 
 func newFakeMPD() *fakeMPD {
@@ -122,6 +125,9 @@ func (f *fakeMPD) handle(line string) string {
 	case "update":
 		return "updating_db: 1\nOK\n"
 	case "listmounts":
+		if f.noStorage {
+			return "ACK [50@0] {listmounts} No database\n"
+		}
 		var b strings.Builder
 		for _, m := range f.mounts {
 			fmt.Fprintf(&b, "mount: %s\nstorage: %s\n", m.mount, m.storage)

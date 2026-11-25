@@ -12,6 +12,9 @@ import (
 // ErrMPD is returned when MPD cannot be reached or fails a command.
 var ErrMPD = errors.New("mpd error")
 
+// ErrUnknownMount is returned for a name that is not a USB storage mounted in MPD.
+var ErrUnknownMount = errors.New("no USB storage mounted in MPD with this name")
+
 // isConnError reports whether err comes from the connection to MPD rather
 // than from MPD answering a command: the socket was closed, reset or broke.
 func isConnError(err error) bool {

@@ -20,8 +20,10 @@ jobs:
         include:
           - arch: amd64
             platform: linux/amd64
+            pacman_arch: x86_64
           - arch: arm64
             platform: linux/arm64
+            pacman_arch: aarch64
           - arch: armv6
             platform: linux/arm/v6
           - arch: armv7
@@ -55,7 +57,7 @@ jobs:
           retention-days: 7
 
       - name: Install nfpm
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: matrix.pacman_arch || startsWith(github.ref, 'refs/tags/v')
         run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.1
 
       - name: Build deb package
@@ -70,10 +72,64 @@ jobs:
           path: dist/*.deb
           retention-days: 7
 
+      # On every run, not only on tags, so that install-arch can test a PR.
+      - name: Build Arch package
+        if: matrix.pacman_arch
+        run: make arch-${{ matrix.arch }}
+
+      - name: Upload Arch package
+        if: matrix.pacman_arch
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-arch-${{ matrix.pacman_arch }}-${{ github.sha }}
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 7
+
+  install-arch:
+    name: Install on Arch ${{ matrix.arch }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            image: archlinux:latest
+          # The official image is x86_64 only; this one is Arch Linux ARM.
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: menci/archlinuxarm:latest
+            # pacman's download sandbox cannot apply its Landlock ruleset in
+            # this container. Only that part is off; signatures still apply.
+            pacman_args: --disable-sandbox-filesystem
+    container:
+      image: ${{ matrix.image }}
+
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: package-arch-${{ matrix.arch }}-${{ github.sha }}
+          path: dist/
+
+      # -Syu: the point is today's Arch, not the day the image was built.
+      - name: Install and smoke test
+        run: |
+          pacman -Syu --noconfirm ${{ matrix.pacman_args }}
+          pacman -U --noconfirm ${{ matrix.pacman_args }} dist/mpd-discplayer-*-${{ matrix.arch }}.pkg.tar.zst
+          mpd-discplayer --version
+          pacman -Qkk mpd-discplayer
+          pacman -R --noconfirm mpd-discplayer
+
   release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, install-arch]
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write

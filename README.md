@@ -103,6 +103,10 @@ make build-armv7   # Raspberry Pi 2 / 3 (32-bit)
 # Build .deb packages (requires nfpm, binaries must exist in dist/)
 make deb-all       # build-all + deb for all architectures
 make deb-armv6     # deb only, binary must already be in dist/
+
+# Build Arch Linux packages (same requirements)
+make arch-amd64    # x86_64
+make arch-arm64    # aarch64
 ```
 
 Binaries are output to `dist/`.

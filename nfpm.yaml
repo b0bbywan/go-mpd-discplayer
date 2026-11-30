@@ -22,7 +22,20 @@ contents:
     dst: /usr/share/mpd-discplayer/config.yaml
   - src: debian/mpd-discplayer.service
     dst: /usr/lib/systemd/user/mpd-discplayer.service
+  - src: LICENSE
+    dst: /usr/share/licenses/mpd-discplayer/LICENSE
+    packager: archlinux
 
 scripts:
   postinstall: debian/postinst
   preremove: debian/prerm
+
+overrides:
+  archlinux:
+    # mpd brings libcdio-paranoia, and alsa-lib for the alsa backend (oto loads
+    # libasound at runtime).
+    depends:
+      - glibc
+      - libdiscid
+      - libudev.so=1-64
+      - mpd

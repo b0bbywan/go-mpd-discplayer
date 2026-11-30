@@ -1,4 +1,8 @@
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
+# pkgver allows no hyphen, and nfpm would turn git describe's 0.9.0-8-gabc1234
+# into 0.9.08_gabc1234, which sorts above 0.9.1: spell it 0.9.0.r8.gabc1234
+# (no longer semver, so nfpm would keep the v).
+ARCH_VERSION := $(shell echo '$(VERSION)' | sed -E 's/^v//; s/-([0-9]+)-g([0-9a-f]+)/.r\1.g\2/; s/-dirty$$/.dirty/')
 BINARY_NAME := mpd-discplayer
 DIST_DIR := dist
 
@@ -39,6 +43,18 @@ define build_deb
 	@cp $(DIST_DIR)/$(BINARY_NAME)-$(1) $(DIST_DIR)/$(BINARY_NAME)
 	@NFPM_ARCH=$(2) VERSION=$(VERSION) nfpm package --packager deb --target $(DIST_DIR)/
 	@rm $(DIST_DIR)/$(BINARY_NAME)
+endef
+
+# $(1)=arch-label, also the nfpm arch. Same requirements as build_deb.
+# SOURCE_DATE_EPOCH gives every file a whole-second mtime: nfpm rounds a
+# fractional one in the archive but truncates it in .MTREE, and `pacman -Qkk`
+# reports the mismatch.
+define build_archpkg
+	@mkdir -p $(DIST_DIR)
+	@echo "Building Arch package for $(1)..."
+	@cp $(DIST_DIR)/$(BINARY_NAME)-$(1) $(DIST_DIR)/$(BINARY_NAME)
+	@SOURCE_DATE_EPOCH=$$(git log -1 --format=%ct) NFPM_ARCH=$(1) VERSION=$(ARCH_VERSION) \
+		nfpm package --packager archlinux --target $(DIST_DIR)/
 endef
 
 .PHONY: build-all
@@ -92,6 +108,16 @@ deb-armv6:
 deb-armv7:
 	$(call build_deb,armv7,armv7hf)
 
+# Arch Linux (x86_64) and Arch Linux ARM (aarch64) packages, from the same
+# binaries as the .debs, which must already be in dist/
+.PHONY: arch-amd64
+arch-amd64:
+	$(call build_archpkg,amd64)
+
+.PHONY: arch-arm64
+arch-arm64:
+	$(call build_archpkg,arm64)
+
 .PHONY: release
 release: build-all
 	@echo "Creating release archives..."
@@ -121,6 +147,8 @@ help:
 	@echo "  make deb-arm64      - Build .deb for arm64  (binary must exist in dist/)"
 	@echo "  make deb-armv6      - Build .deb for armv6  (binary must exist in dist/) → armhf"
 	@echo "  make deb-armv7      - Build .deb for armv7  (binary must exist in dist/) → armv7hf"
+	@echo "  make arch-amd64     - Build Arch package for x86_64  (binary must exist in dist/)"
+	@echo "  make arch-arm64     - Build Arch package for aarch64 (binary must exist in dist/)"
 	@echo "  make release        - Build all binaries + create tar.gz archives"
 	@echo "  make clean          - Remove dist/ and buildx builder"
 	@echo "  make test-local     - Run tests locally"

@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +25,14 @@ type fakePlayer struct {
 	calls []string
 	err   error
 	state state.State
+	// coverPath and coverErr are what DiscCover returns
+	coverPath string
+	coverErr  error
+}
+
+func (f *fakePlayer) DiscCover(id string) (string, error) {
+	f.calls = append(f.calls, "disc_cover "+id)
+	return f.coverPath, f.coverErr
 }
 
 func (f *fakePlayer) State() state.State {
@@ -254,14 +265,14 @@ func TestStatus(t *testing.T) {
 		}}, `{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"play","source":"disc","mount":null,"title":"Bruxelles","artist":"Benabar",` +
 			`"album":"Reprise des negociations","name":null,"url":null,"position":2,"length":2,"elapsed":102.3,"duration":224},` +
 			`"disc":{"id":"9c0bf40c","device":"/dev/sr0","status":"ready","album":"Reprise des negociations","artist":"Benabar",` +
-			`"date":"2005","genre":"Chanson","tracks":["Le diner","Bruxelles"]},` +
+			`"date":"2005","genre":"Chanson","tracks":["Le diner","Bruxelles"],"cover":null},` +
 			`"mounts":[{"name":"MUSIC","storage":"udisks://by-uuid-3A4F-1C2B"}]}`},
 		{"disc resolving", state.State{Playback: &mpdplayer.Playback{At: at, State: "stop"},
 			Disc: &state.Disc{Device: "/dev/sr0", Status: state.Resolving}},
 			`{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"stop","source":null,"mount":null,"title":null,"artist":null,` +
 				`"album":null,"name":null,"url":null,"position":null,"length":0,"elapsed":null,"duration":null},` +
 				`"disc":{"id":null,"device":"/dev/sr0","status":"resolving","album":null,"artist":null,` +
-				`"date":null,"genre":null,"tracks":null},"mounts":[]}`},
+				`"date":null,"genre":null,"tracks":null,"cover":null},"mounts":[]}`},
 		{"mount", state.State{Mounts: usb, Playback: &mpdplayer.Playback{
 			At: at, State: "pause", Source: mpdplayer.SourceMount, Mount: "MUSIC",
 			Position: 1, Length: 1, Elapsed: ptr(0), Duration: ptr(60),
@@ -290,6 +301,116 @@ func TestStatus(t *testing.T) {
 			}
 			if got := rec.Body.String(); got != tt.want+"\n" {
 				t.Errorf("body = %s\nwant   %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestStatusCoverURL(t *testing.T) {
+	modTime := time.Date(2026, 10, 24, 17, 46, 2, 345e6, time.UTC)
+	tests := []struct {
+		name string
+		disc *state.Disc
+		want string
+	}{
+		// Relative to /player/status, the version changing with the cover
+		{"cover", &state.Disc{ID: "9c0bf40c", CoverModTime: modTime},
+			fmt.Sprintf(`"cover":"../discs/9c0bf40c/cover?v=%d"`, modTime.UnixMilli())},
+		{"no cover", &state.Disc{ID: "9c0bf40c"}, `"cover":null`},
+		{"unknown disc", &state.Disc{CoverModTime: modTime}, `"cover":null`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := state.State{Disc: tt.disc, Playback: &mpdplayer.Playback{State: "stop"}}
+			rec := serve(t, &fakePlayer{state: st}, http.MethodGet, "/player/status", nil)
+			if got := rec.Body.String(); !strings.Contains(got, tt.want) {
+				t.Errorf("body = %s, want it to hold %s", got, tt.want)
+			}
+		})
+	}
+}
+
+// The cover URL of the status resolves to the cover route, under a proxy
+// prefix too.
+func TestStatusCoverURLResolves(t *testing.T) {
+	for base, want := range map[string]string{
+		"http://host:8019/player/status":      "/discs/9c0bf40c/cover",
+		"https://host/odio/api/player/status": "/odio/api/discs/9c0bf40c/cover",
+	} {
+		b, err := url.Parse(base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cover := coverURL(&state.Disc{ID: "9c0bf40c", CoverModTime: time.Unix(1, 0)})
+		if got := b.ResolveReference(&url.URL{Path: strings.Split(*cover, "?")[0]}).Path; got != want {
+			t.Errorf("%s resolves the cover to %s, want %s", base, got, want)
+		}
+	}
+}
+
+func TestDiscCover(t *testing.T) {
+	cover := filepath.Join(t.TempDir(), "cover.jpg")
+	if err := os.WriteFile(cover, []byte("jpeg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, path, cacheControl string
+	}{
+		{"versioned", "/discs/9c0bf40c/cover?v=1", "public, max-age=31536000, immutable"},
+		// Without the version of the status, the cover may change at the same URL
+		{"not versioned", "/discs/9c0bf40c/cover", "no-cache"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			player := &fakePlayer{coverPath: cover}
+			rec := serve(t, player, http.MethodGet, tt.path, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+			}
+			if got := rec.Body.String(); got != "jpeg" {
+				t.Errorf("body = %q, want the cover", got)
+			}
+			if got := rec.Header().Get("Content-Type"); got != "image/jpeg" {
+				t.Errorf("Content-Type = %q, want image/jpeg", got)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != tt.cacheControl {
+				t.Errorf("Cache-Control = %q, want %q", got, tt.cacheControl)
+			}
+			if rec.Header().Get("Last-Modified") == "" {
+				t.Error("no Last-Modified to check the cover against")
+			}
+			if want := []string{"disc_cover 9c0bf40c"}; !reflect.DeepEqual(player.calls, want) {
+				t.Errorf("calls = %v, want %v", player.calls, want)
+			}
+		})
+	}
+}
+
+func TestDiscCoverErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		path     string
+		player   *fakePlayer
+		want     int
+		wantCall bool
+	}{
+		{"no cover", "/discs/9c0bf40c/cover", &fakePlayer{coverErr: fs.ErrNotExist}, http.StatusNotFound, true},
+		{"cover file gone", "/discs/9c0bf40c/cover", &fakePlayer{coverPath: "/nonexistent/cover.jpg"}, http.StatusNotFound, true},
+		{"cache unreadable", "/discs/9c0bf40c/cover", &fakePlayer{coverErr: fs.ErrPermission}, http.StatusInternalServerError, true},
+		// Only a disc id reaches the player
+		{"too short", "/discs/9c0bf40/cover", &fakePlayer{}, http.StatusNotFound, false},
+		{"not hexadecimal", "/discs/9c0bf40g/cover", &fakePlayer{}, http.StatusNotFound, false},
+		{"upper case", "/discs/9C0BF40C/cover", &fakePlayer{}, http.StatusNotFound, false},
+		{"escaped path", "/discs/..%2F..%2Fetc/cover", &fakePlayer{}, http.StatusNotFound, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := serve(t, tt.player, http.MethodGet, tt.path, nil)
+			if rec.Code != tt.want {
+				t.Errorf("status = %d, want %d", rec.Code, tt.want)
+			}
+			if called := len(tt.player.calls) > 0; called != tt.wantCall {
+				t.Errorf("calls = %v, want a call: %v", tt.player.calls, tt.wantCall)
 			}
 		})
 	}

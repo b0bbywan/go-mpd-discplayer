@@ -68,14 +68,14 @@ func (t *Tuner) newDiscHandler() {
 		detect.DeviceDisc,
 		// processAdd
 		func(ctx context.Context, dev detect.Device) error {
-			if err := t.player.PlayDisc(dev.Path()); err != nil {
+			if err := t.playDisc(dev.Path()); err != nil {
 				return fmt.Errorf("[%s] Error starting %s playback: %w", detect.DeviceDisc, dev.Path(), err)
 			}
 			return nil
 		},
 		// processRemove
 		func(ctx context.Context, dev detect.Device) error {
-			if err := t.player.ClearDisc(); err != nil {
+			if err := t.removeDisc(dev.Path()); err != nil {
 				return fmt.Errorf("[%s] %s removed: %w", detect.DeviceDisc, dev.Path(), err)
 			}
 			return nil

@@ -175,33 +175,54 @@ func (p *Player) Close() {
 // PlayDisc replaces the queue with the disc in drive and starts playback.
 // An empty drive stands for the drive holding an audio disc.
 func (p *Player) PlayDisc(drive string) error {
-	if drive == "" {
-		var err error
-		if drive, err = detect.FindAudioDisc(); err != nil {
-			return err
-		}
+	drive, err := audioDiscDrive(drive)
+	if err != nil {
+		return err
 	}
+	p.setDiscSpeed(drive)
+	return p.startDisc(drive, p.resolveDisc(drive))
+}
+
+// audioDiscDrive is drive, or the drive holding an audio disc when empty.
+func audioDiscDrive(drive string) (string, error) {
+	if drive != "" {
+		return drive, nil
+	}
+	return detect.FindAudioDisc()
+}
+
+func (p *Player) setDiscSpeed(drive string) {
 	if err := hwcontrol.SetDiscSpeed(drive, p.discSpeed); err != nil {
 		log.Printf("warning: failed to set disc speed on %s: %v", drive, err)
 	}
-	if err := p.Client.StartDiscPlayback(drive, p.resolveCue(drive)); err != nil {
-		return fmt.Errorf("error adding tracks: %w", err)
-	}
-	return nil
 }
 
-// resolveCue returns the path of the CUE sheet of the disc in drive, "" when
-// it cannot be resolved, the disc then playing without metadata.
-func (p *Player) resolveCue(drive string) string {
+// resolveDisc resolves the CUE sheet of the disc in drive, reading its TOC.
+// It returns nil when the disc cannot be resolved, the disc then playing
+// without metadata.
+func (p *Player) resolveDisc(drive string) *cue.Result {
 	if p.Cuer == nil {
-		return ""
+		return nil
 	}
 	res, err := p.Cuer.Resolve(cue.Options{Device: drive})
 	if err != nil {
 		log.Printf("warning: failed to resolve the CUE sheet of %s: %v", drive, err)
-		return ""
+		return nil
 	}
-	return res.CuePath
+	return res
+}
+
+// startDisc replaces the queue with the disc in drive and starts playback,
+// from the CUE sheet of res when there is one.
+func (p *Player) startDisc(drive string, res *cue.Result) error {
+	cuePath := ""
+	if res != nil {
+		cuePath = res.CuePath
+	}
+	if err := p.Client.StartDiscPlayback(drive, cuePath); err != nil {
+		return fmt.Errorf("error adding tracks: %w", err)
+	}
+	return nil
 }
 
 // PlayURL replaces the queue with url, a webradio for instance, and starts playback.

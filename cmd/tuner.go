@@ -199,12 +199,21 @@ func (t *Tuner) checkMount(name string) error {
 // The actions of the web API, done by the Player. The mounts are read from
 // the state.
 
-func (t *Tuner) PlayDisc(drive string) error  { return t.player.PlayDisc(drive) }
 func (t *Tuner) StopDisc() error              { return t.player.StopDisc() }
 func (t *Tuner) ClearDisc() error             { return t.player.ClearDisc() }
 func (t *Tuner) EjectDisc(drive string) error { return t.player.EjectDisc(drive) }
 func (t *Tuner) PlayURL(url string) error     { return t.player.PlayURL(url) }
 func (t *Tuner) Stop() error                  { return t.player.Stop() }
+
+// PlayDisc plays the disc in drive, the drive holding an audio disc when
+// empty, keeping it in the state.
+func (t *Tuner) PlayDisc(drive string) error {
+	drive, err := audioDiscDrive(drive)
+	if err != nil {
+		return err
+	}
+	return t.playDisc(drive)
+}
 
 // Mounts lists the USB storages of the state.
 func (t *Tuner) Mounts() ([]mpdplayer.Mount, error) {

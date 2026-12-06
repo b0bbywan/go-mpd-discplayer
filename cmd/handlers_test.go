@@ -86,13 +86,18 @@ func (c *fakeClient) Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, err
 	return c.playback, c.record("Playback", strings.Join(names, " "))
 }
 
-// fakeCuer resolves every disc to res, or fails with err.
+// fakeCuer resolves every disc to res, or fails with err, calling onResolve
+// first when set.
 type fakeCuer struct {
-	res *cue.Result
-	err error
+	res       *cue.Result
+	err       error
+	onResolve func()
 }
 
 func (c *fakeCuer) Resolve(cue.Options) (*cue.Result, error) {
+	if c.onResolve != nil {
+		c.onResolve()
+	}
 	return c.res, c.err
 }
 

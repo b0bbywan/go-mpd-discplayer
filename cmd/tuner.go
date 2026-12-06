@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"sync"
 
@@ -279,8 +278,8 @@ func (t *Tuner) checkMount(name string) error {
 	return err
 }
 
-// The actions of the web API, done by the Player. The mounts are read from
-// the state.
+// The actions of the web API, done by the Player. The mounts are checked
+// against the state.
 
 func (t *Tuner) StopDisc() error {
 	t.cancelDiscPlay()
@@ -335,11 +334,6 @@ func (t *Tuner) EjectDisc(drive string) error {
 	return t.player.EjectDisc(drive)
 }
 
-// Mounts lists the USB storages of the state.
-func (t *Tuner) Mounts() ([]mpdplayer.Mount, error) {
-	return t.State().Mounts, nil
-}
-
 // PlayMount plays the USB storage mounted as name. Like PlayDisc, only a later
 // action, the removal of the storage or the end of the tuner cancels it.
 func (t *Tuner) PlayMount(name string) error {
@@ -375,17 +369,4 @@ func (t *Tuner) EjectMount(name string) error {
 	err := t.player.ejectMount(name)
 	t.refreshMounts()
 	return err
-}
-
-// errNoPlayback is the status asked while MPD cannot be reached.
-var errNoPlayback = fmt.Errorf("%w: no connection to MPD", mpdplayer.ErrMPD)
-
-// Status returns the playback and the mounts of the state, without asking
-// MPD. It fails with mpdplayer.ErrMPD while MPD cannot be reached.
-func (t *Tuner) Status() (mpdplayer.Status, error) {
-	st := t.State()
-	if st.Playback == nil {
-		return mpdplayer.Status{}, errNoPlayback
-	}
-	return mpdplayer.Status{Playback: *st.Playback, Mounts: st.Mounts}, nil
 }

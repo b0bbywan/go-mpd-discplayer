@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"errors"
+	"io/fs"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/b0bbywan/go-disc-cuer/types"
 
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
+	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
 
@@ -40,11 +43,39 @@ var readyDisc = &state.Disc{
 // testDrive: its 3 tracks without titles.
 var unknownDisc = &state.Disc{Device: testDrive, Status: state.Ready, Tracks: []string{"", "", ""}}
 
-func newDiscTestTuner(client *fakeClient, cuer *fakeCuer) *Tuner {
+// newDiscTestTuner returns a tuner with cuer and a disc file in a temporary
+// directory.
+func newDiscTestTuner(t *testing.T, client *fakeClient, cuer *fakeCuer) *Tuner {
+	t.Helper()
 	tu := newTestTuner(client, &fakeMounter{})
 	tu.player.Cuer = cuer
+	tu.discFile = state.DiscFile(filepath.Join(t.TempDir(), "disc.json"))
 	return tu
 }
+
+// assertDiscFile checks the disc file holds want, or is missing for nil.
+func assertDiscFile(t *testing.T, tu *Tuner, want *state.SavedDisc) {
+	t.Helper()
+	got, err := tu.discFile.Load()
+	if want == nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("disc file = %+v (error %v), want none", got, err)
+		}
+		return
+	}
+	if err != nil || got != *want {
+		t.Errorf("disc file = %+v (error %v), want %+v", got, err, *want)
+	}
+}
+
+func seedDiscFile(t *testing.T, tu *Tuner, saved state.SavedDisc) {
+	t.Helper()
+	if err := tu.discFile.Save(saved); err != nil {
+		t.Fatal(err)
+	}
+}
+
+var savedDisc = &state.SavedDisc{ID: "9c0bf40c", Device: testDrive}
 
 func assertDisc(t *testing.T, tu *Tuner, want *state.Disc) {
 	t.Helper()
@@ -71,26 +102,29 @@ func TestPlayDiscKeepsDisc(t *testing.T) {
 		drive    string
 		fail     string
 		wantDisc *state.Disc
+		wantFile *state.SavedDisc
 		wantCall []string
 		wantErr  error
 	}{
-		{"known", &fakeCuer{res: testResult}, testDrive, "", readyDisc,
+		{"known", &fakeCuer{res: testResult}, testDrive, "", readyDisc, savedDisc,
 			[]string{"StartDiscPlayback /dev/sr1 /cache/9c0bf40c/playlist.cue"}, nil},
-		{"unknown", &fakeCuer{err: errFake}, testDrive, "", unknownDisc,
+		// The file of a previous disc never stands for this one
+		{"unknown", &fakeCuer{err: errFake}, testDrive, "", unknownDisc, nil,
 			[]string{"StartDiscPlayback /dev/sr1"}, nil},
 		// The disc is in the drive all the same
-		{"playback error", &fakeCuer{res: testResult}, testDrive, "StartDiscPlayback", readyDisc,
+		{"playback error", &fakeCuer{res: testResult}, testDrive, "StartDiscPlayback", readyDisc, savedDisc,
 			[]string{"StartDiscPlayback /dev/sr1 /cache/9c0bf40c/playlist.cue"}, errFake},
-		// No TOC: nothing to play, the disc of the state stays
-		{"empty drive", &fakeCuer{err: errFake}, emptyDrive, "", unknownDisc, nil, detect.ErrNoDisc},
+		// No TOC: nothing to play, the disc of the state and its file stay
+		{"empty drive", &fakeCuer{err: errFake}, emptyDrive, "", unknownDisc, &state.SavedDisc{ID: "old", Device: testDrive}, nil, detect.ErrNoDisc},
 	}
 	for _, tt := range tests {
 		// The disc event and the API action keep the disc alike
 		for _, via := range []string{"insert", "api"} {
 			t.Run(tt.name+"_"+via, func(t *testing.T) {
 				client := &fakeClient{fail: map[string]bool{tt.fail: true}}
-				tu := newDiscTestTuner(client, tt.cuer)
+				tu := newDiscTestTuner(t, client, tt.cuer)
 				tu.setDisc(unknownDisc)
+				seedDiscFile(t, tu, state.SavedDisc{ID: "old", Device: testDrive})
 				tt.cuer.onResolve = func() {
 					assertDisc(t, tu, &state.Disc{Device: tt.drive, Status: state.Resolving})
 				}
@@ -105,6 +139,7 @@ func TestPlayDiscKeepsDisc(t *testing.T) {
 					t.Errorf("error = %v, want %v", err, tt.wantErr)
 				}
 				assertDisc(t, tu, tt.wantDisc)
+				assertDiscFile(t, tu, tt.wantFile)
 				assertCalls(t, client, tt.wantCall...)
 			})
 		}
@@ -117,25 +152,200 @@ func TestRemoveDisc(t *testing.T) {
 		disc     *state.Disc
 		removed  string
 		wantDisc *state.Disc
+		wantFile *state.SavedDisc
 		wantCall []string
 	}{
-		{"its drive", readyDisc, testDrive, nil, []string{"StopAndRemove cdda:// .disc-cuer/"}},
+		{"its drive", readyDisc, testDrive, nil, nil, []string{"StopAndRemove cdda:// .disc-cuer/"}},
 		// Ejecting an empty drive leaves the disc of another one playing
-		{"another drive", readyDisc, "/dev/sr0", readyDisc, nil},
+		{"another drive", readyDisc, "/dev/sr0", readyDisc, savedDisc, nil},
 		// The disc may have come while the daemon was not watching
-		{"no disc known", nil, testDrive, nil, []string{"StopAndRemove cdda:// .disc-cuer/"}},
+		{"no disc known", nil, testDrive, nil, nil, []string{"StopAndRemove cdda:// .disc-cuer/"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &fakeClient{}
-			tu := newDiscTestTuner(client, &fakeCuer{})
+			tu := newDiscTestTuner(t, client, &fakeCuer{})
 			tu.setDisc(tt.disc)
+			seedDiscFile(t, tu, *savedDisc)
 
 			if err := tu.removeDisc(tt.removed); err != nil {
 				t.Fatalf("removeDisc() error = %v", err)
 			}
 			assertDisc(t, tu, tt.wantDisc)
+			assertDiscFile(t, tu, tt.wantFile)
 			assertCalls(t, client, tt.wantCall...)
+		})
+	}
+}
+
+func TestPresentDisc(t *testing.T) {
+	playing := mpdplayer.Playback{State: "play", Source: mpdplayer.SourceDisc}
+	// The queue MPD loaded from the cached sheet of testInfo
+	loaded := mpdplayer.QueuedDisc{
+		CuePath: "/cache/9c0bf40c/playlist.cue",
+		Album:   "Reprise des negociations", Artist: "Benabar", Date: "2005", Genre: "Chanson",
+		Tracks: []string{"Le diner", "Bruxelles"},
+	}
+	// The same, from MPD before 0.24, which does not tell the sheet it loaded
+	untold := loaded
+	untold.CuePath = ""
+	taggedDisc := &state.Disc{
+		Device: testDrive, Status: state.Ready,
+		Album: "Reprise des negociations", Artist: "Benabar", Date: "2005", Genre: "Chanson",
+		Tracks: []string{"Le diner", "Bruxelles"},
+	}
+	// An unknown disc, 2 tracks played from the drive, without titles
+	cdda := mpdplayer.QueuedDisc{Tracks: []string{"", ""}}
+	cddaDisc := &state.Disc{Device: testDrive, Status: state.Ready, Tracks: []string{"", ""}}
+	foreign := loaded
+	foreign.CuePath = "/elsewhere/9c0bf40c/playlist.cue"
+	tests := []struct {
+		name       string
+		saved      *state.SavedDisc
+		playback   mpdplayer.Playback
+		queued     mpdplayer.QueuedDisc
+		cachedErr  error
+		failStatus bool
+		failQueue  bool
+		wantDisc   *state.Disc
+		wantFile   *state.SavedDisc
+		wantCuer   []string
+		wantClient []string
+		wantErr    bool
+	}{
+		{
+			name:       "playing from the sheet MPD loaded: TOC left alone, file written",
+			playback:   playing,
+			queued:     loaded,
+			wantDisc:   readyDisc,
+			wantFile:   savedDisc,
+			wantCuer:   []string{"Cached 9c0bf40c"},
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			name:       "paused from the sheet MPD loaded",
+			playback:   mpdplayer.Playback{State: "pause", Source: mpdplayer.SourceDisc},
+			queued:     loaded,
+			wantDisc:   readyDisc,
+			wantFile:   savedDisc,
+			wantCuer:   []string{"Cached 9c0bf40c"},
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			name:       "MPD before 0.24: the sheet of the disc file, the queue holding its titles",
+			saved:      savedDisc,
+			playback:   playing,
+			queued:     untold,
+			wantDisc:   readyDisc,
+			wantFile:   savedDisc,
+			wantCuer:   []string{"Cached 9c0bf40c"},
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			name:       "MPD before 0.24 without disc file: read from the track tags",
+			playback:   playing,
+			queued:     untold,
+			wantDisc:   taggedDisc,
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			name:       "disc file of another drive: read from the track tags",
+			saved:      &state.SavedDisc{ID: "9c0bf40c", Device: "/dev/sr0"},
+			playback:   playing,
+			queued:     untold,
+			wantDisc:   taggedDisc,
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			// A disc file left from a known disc never names an unknown one
+			name:       "unknown disc played from the drive, stale disc file: no id",
+			saved:      savedDisc,
+			playback:   playing,
+			queued:     cdda,
+			wantDisc:   cddaDisc,
+			wantCuer:   []string{"Cached 9c0bf40c"},
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			name:       "queue edited since the sheet was loaded: read from the track tags",
+			playback:   playing,
+			queued:     mpdplayer.QueuedDisc{CuePath: loaded.CuePath, Album: loaded.Album, Tracks: []string{"Le diner"}},
+			wantDisc:   &state.Disc{Device: testDrive, Status: state.Ready, Album: "Reprise des negociations", Tracks: []string{"Le diner"}},
+			wantCuer:   []string{"Cached 9c0bf40c"},
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			name:       "sheet loaded from outside the cache: read from the track tags",
+			playback:   playing,
+			queued:     foreign,
+			wantDisc:   taggedDisc,
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			name:       "cached sheet gone: read from the track tags",
+			playback:   playing,
+			queued:     loaded,
+			cachedErr:  errFake,
+			wantDisc:   taggedDisc,
+			wantCuer:   []string{"Cached 9c0bf40c"},
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			name:       "queue unreadable: device only",
+			playback:   playing,
+			failQueue:  true,
+			wantDisc:   &state.Disc{Device: testDrive, Status: state.Ready},
+			wantClient: []string{"Playback", "QueuedDisc"},
+		},
+		{
+			// The disc file is not trusted when the disc does not play
+			name:       "disc stopped: TOC read",
+			saved:      &state.SavedDisc{ID: "old", Device: testDrive},
+			playback:   mpdplayer.Playback{State: "stop", Source: mpdplayer.SourceDisc},
+			wantDisc:   readyDisc,
+			wantFile:   savedDisc,
+			wantCuer:   []string{"Resolve /dev/sr1"},
+			wantClient: []string{"Playback"},
+		},
+		{
+			name:       "another source playing: TOC read",
+			playback:   mpdplayer.Playback{State: "play", Source: mpdplayer.SourceStream},
+			wantDisc:   readyDisc,
+			wantFile:   savedDisc,
+			wantCuer:   []string{"Resolve /dev/sr1"},
+			wantClient: []string{"Playback"},
+		},
+		{
+			// MPD started after the daemon: the disc file is kept for it
+			name:       "MPD unreachable: TOC read",
+			saved:      &state.SavedDisc{ID: "old", Device: testDrive},
+			failStatus: true,
+			wantDisc:   readyDisc,
+			wantFile:   savedDisc,
+			wantCuer:   []string{"Resolve /dev/sr1"},
+			wantClient: []string{"Playback"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeClient{playback: tt.playback, queued: tt.queued,
+				fail: map[string]bool{"Playback": tt.failStatus, "QueuedDisc": tt.failQueue}}
+			cuer := &fakeCuer{res: testResult, info: testInfo, cachedErr: tt.cachedErr}
+			tu := newDiscTestTuner(t, client, cuer)
+			if tt.saved != nil {
+				seedDiscFile(t, tu, *tt.saved)
+			}
+
+			if err := tu.presentDisc(testDrive); (err != nil) != tt.wantErr {
+				t.Errorf("presentDisc() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			assertDisc(t, tu, tt.wantDisc)
+			assertDiscFile(t, tu, tt.wantFile)
+			if !reflect.DeepEqual(cuer.calls, tt.wantCuer) {
+				t.Errorf("cuer calls = %v, want %v", cuer.calls, tt.wantCuer)
+			}
+			// Playback never starts at startup
+			assertCalls(t, client, tt.wantClient...)
 		})
 	}
 }

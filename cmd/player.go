@@ -15,6 +15,7 @@ import (
 
 	"github.com/b0bbywan/go-disc-cuer/config"
 	"github.com/b0bbywan/go-disc-cuer/cue"
+	"github.com/b0bbywan/go-disc-cuer/types"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
@@ -42,6 +43,7 @@ type playerClient interface {
 	Status() (mpdplayer.Status, error)
 	Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error)
 	Watch(ctx context.Context, w mpdplayer.Watch)
+	QueuedDisc() (mpdplayer.QueuedDisc, error)
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()
@@ -50,6 +52,11 @@ type playerClient interface {
 // cueResolver writes the CUE sheet of a disc and reads its metadata.
 type cueResolver interface {
 	Resolve(opts cue.Options) (*cue.Result, error)
+	// Cached reads the metadata of the cached sheet of the disc id, without
+	// reading the drive.
+	Cached(id string) (*types.DiscInfo, error)
+	// CuePath is the path of the cached sheet of the disc id.
+	CuePath(id string) string
 }
 
 // deviceMounter exposes USB devices to MPD.
@@ -125,7 +132,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	if cuerConfig, err := config.NewConfig(AppName, AppVersion, cuerCacheLocation); err != nil {
 		log.Printf("Failed to create Cuer Config: %v", err)
 	} else {
-		cuer = cue.New(cuerConfig)
+		cuer = cueCache{Generator: cue.New(cuerConfig), location: cuerConfig.GetCacheLocation()}
 	}
 
 	mountConfig := mounts.NewMountConfig(

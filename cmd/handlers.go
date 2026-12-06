@@ -80,8 +80,13 @@ func (t *Tuner) newDiscHandler() {
 			}
 			return nil
 		},
-		// processPresent: no autoplay at startup
-		nil,
+		// processPresent: keep the disc in the state, no autoplay at startup
+		func(ctx context.Context, dev detect.Device) error {
+			if err := t.presentDisc(dev.Path()); err != nil {
+				return fmt.Errorf("[%s] Error reading %s at startup: %w", detect.DeviceDisc, dev.Path(), err)
+			}
+			return nil
+		},
 	)
 
 	t.handlers = append(t.handlers, discHandler)

@@ -22,6 +22,7 @@ type Tuner struct {
 	player   *Player
 	handlers []Handler
 	store    state.Store
+	discFile state.DiscFile // "" without a runtime directory, a restart then reads the TOC again
 
 	// refreshMu makes the reads of MPD into the state go one at a time, so
 	// they are stored in the order they were read. Unlike the store lock, it
@@ -37,7 +38,11 @@ var _ api.Player = (*Tuner)(nil)
 // NewTuner returns the Tuner driving player until ctx is done. cancel ends it
 // when the device detection fails.
 func NewTuner(ctx context.Context, cancel context.CancelFunc, player *Player) *Tuner {
-	t := &Tuner{ctx: ctx, cancel: cancel, player: player}
+	discFile, err := state.RuntimeDiscFile(AppName)
+	if err != nil {
+		log.Printf("warning: the disc is not kept across restarts: %v", err)
+	}
+	t := &Tuner{ctx: ctx, cancel: cancel, player: player, discFile: discFile}
 	t.newDiscHandler()
 	t.newUSBHandler()
 	return t

@@ -13,6 +13,7 @@ import (
 	"github.com/jochenvg/go-udev"
 
 	"github.com/b0bbywan/go-disc-cuer/cue"
+	"github.com/b0bbywan/go-disc-cuer/types"
 
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
@@ -27,6 +28,7 @@ type fakeClient struct {
 	fail     map[string]bool
 	mounts   []mpdplayer.Mount
 	playback mpdplayer.Playback
+	queued   mpdplayer.QueuedDisc
 	// reading, when set, is told of each read of the playback, which then
 	// waits until it is closed
 	reading chan<- struct{}
@@ -70,6 +72,10 @@ func (c *fakeClient) Status() (mpdplayer.Status, error) {
 	return mpdplayer.Status{Playback: c.playback, Mounts: c.mounts}, c.record("Status", "")
 }
 
+func (c *fakeClient) QueuedDisc() (mpdplayer.QueuedDisc, error) {
+	return c.queued, c.record("QueuedDisc", "")
+}
+
 // Watch returns at once, the tests calling the watch themselves.
 func (c *fakeClient) Watch(context.Context, mpdplayer.Watch) {}
 
@@ -87,18 +93,32 @@ func (c *fakeClient) Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, err
 }
 
 // fakeCuer resolves every disc to res, or fails with err, calling onResolve
-// first when set.
+// first when set. Its cache, under /cache, holds the sheet of info, or none
+// with cachedErr. It records the calls reading a drive or the cache.
 type fakeCuer struct {
 	res       *cue.Result
 	err       error
 	onResolve func()
+	info      *types.DiscInfo
+	cachedErr error
+	calls     []string
 }
 
-func (c *fakeCuer) Resolve(cue.Options) (*cue.Result, error) {
+func (c *fakeCuer) Resolve(opts cue.Options) (*cue.Result, error) {
+	c.calls = append(c.calls, "Resolve "+opts.Device)
 	if c.onResolve != nil {
 		c.onResolve()
 	}
 	return c.res, c.err
+}
+
+func (c *fakeCuer) Cached(id string) (*types.DiscInfo, error) {
+	c.calls = append(c.calls, "Cached "+id)
+	return c.info, c.cachedErr
+}
+
+func (c *fakeCuer) CuePath(id string) string {
+	return "/cache/" + id + "/playlist.cue"
 }
 
 type fakeMounter struct {
@@ -160,7 +180,8 @@ func TestDeviceHandlers(t *testing.T) {
 		{kind: detect.DeviceDisc, event: detect.DeviceAdded, wantClient: []string{"StartDiscPlayback /dev/fake"}},
 		{kind: detect.DeviceDisc, event: detect.DeviceAdded, fail: "StartDiscPlayback", wantClient: []string{"StartDiscPlayback /dev/fake"}, wantErr: true},
 		{kind: detect.DeviceDisc, event: detect.DeviceRemoved, wantClient: []string{"StopAndRemove cdda:// .disc-cuer/"}},
-		{kind: detect.DeviceDisc, event: detect.DevicePresent},
+		// Kept once MPD tells no disc is playing, without starting playback
+		{kind: detect.DeviceDisc, event: detect.DevicePresent, wantClient: []string{"Playback"}},
 
 		// The mounts of the state are refreshed after each mount and unmount
 		{kind: detect.DeviceUSB, event: detect.DeviceAdded, wantMounter: []string{"Mount"}, wantClient: []string{"USBMounts", "StartUSBPlayback KEY"}},

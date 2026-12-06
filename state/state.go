@@ -5,6 +5,7 @@ package state
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 )
@@ -30,7 +31,9 @@ type Disc struct {
 	Date   string
 	Genre  string
 	Tracks []string // track titles, in order
-	Cover  string   // path of the cover in the cache, "" without one
+	// CoverModTime is the modification time of the cached cover, zero
+	// without one. It changes with the cover.
+	CoverModTime time.Time
 }
 
 // State is a snapshot of what the tuner knows. The values it reaches (the

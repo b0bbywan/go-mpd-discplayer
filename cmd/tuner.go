@@ -209,6 +209,10 @@ func (t *Tuner) EjectDisc(drive string) error { return t.player.EjectDisc(drive)
 func (t *Tuner) PlayURL(url string) error     { return t.player.PlayURL(url) }
 func (t *Tuner) Stop() error                  { return t.player.Stop() }
 
+func (t *Tuner) DiscCover(id string) (string, error) {
+	return t.player.DiscCover(id)
+}
+
 // PlayDisc plays the disc in drive, the drive holding an audio disc when
 // empty, keeping it in the state.
 func (t *Tuner) PlayDisc(drive string) error {

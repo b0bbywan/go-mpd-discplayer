@@ -93,14 +93,16 @@ func (c *fakeClient) Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, err
 }
 
 // fakeCuer resolves every disc to res, or fails with err, calling onResolve
-// first when set. Its cache, under /cache, holds the sheet of info, or none
-// with cachedErr. It records the calls reading a drive or the cache.
+// first when set. Its cache, under cacheDir or else /cache, holds the sheet
+// of info, or none with cachedErr. It records the calls reading a drive or
+// the sheets.
 type fakeCuer struct {
 	res       *cue.Result
 	err       error
 	onResolve func()
 	info      *types.DiscInfo
 	cachedErr error
+	cacheDir  string
 	calls     []string
 }
 
@@ -118,7 +120,18 @@ func (c *fakeCuer) Cached(id string) (*types.DiscInfo, error) {
 }
 
 func (c *fakeCuer) CuePath(id string) string {
-	return "/cache/" + id + "/playlist.cue"
+	return filepath.Join(c.cache(), id, "playlist.cue")
+}
+
+func (c *fakeCuer) CoverPath(id string) string {
+	return filepath.Join(c.cache(), id, "cover.jpg")
+}
+
+func (c *fakeCuer) cache() string {
+	if c.cacheDir == "" {
+		return "/cache"
+	}
+	return c.cacheDir
 }
 
 type fakeMounter struct {

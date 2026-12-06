@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-disc-cuer/types"
@@ -33,6 +35,36 @@ func (c cueCache) Cached(id string) (*types.DiscInfo, error) {
 
 func (c cueCache) CuePath(id string) string {
 	return utils.CachePlaylistPath(c.location, id)
+}
+
+func (c cueCache) CoverPath(id string) string {
+	return utils.CacheCoverArtPath(c.location, id)
+}
+
+// DiscCover returns the path of the cached cover of the disc id. The error
+// wraps fs.ErrNotExist when there is none.
+func (p *Player) DiscCover(id string) (string, error) {
+	if p.Cuer == nil {
+		return "", fmt.Errorf("no cue cache: %w", fs.ErrNotExist)
+	}
+	path := p.Cuer.CoverPath(id)
+	if _, err := os.Stat(path); err != nil {
+		return "", fmt.Errorf("cover of %s: %w", id, err)
+	}
+	return path, nil
+}
+
+// coverModTime is the modification time of the cached cover of the disc id,
+// zero without one.
+func (p *Player) coverModTime(id string) time.Time {
+	if p.Cuer == nil {
+		return time.Time{}
+	}
+	info, err := os.Stat(p.Cuer.CoverPath(id))
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 // playDisc plays the disc in drive. The disc stays resolving in the state
@@ -146,9 +178,15 @@ func (t *Tuner) cachedDisc(id, drive string, tracks []string) *state.Disc {
 	return disc
 }
 
-// keepDisc sets disc in the state and in the disc file. A disc without id,
-// unknown to the metadata sources, is not kept across restarts.
+// keepDisc sets disc in the state, along with its cover, and in the disc
+// file. A disc without id, unknown to the metadata sources, is not kept
+// across restarts.
 func (t *Tuner) keepDisc(disc *state.Disc) {
+	if disc.ID != "" {
+		withCover := *disc
+		withCover.CoverModTime = t.player.coverModTime(disc.ID)
+		disc = &withCover
+	}
 	t.setDisc(disc)
 	if t.discFile == "" {
 		return

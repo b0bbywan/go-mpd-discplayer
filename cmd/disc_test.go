@@ -3,9 +3,11 @@ package cmd
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-disc-cuer/types"
@@ -347,5 +349,69 @@ func TestPresentDisc(t *testing.T) {
 			// Playback never starts at startup
 			assertCalls(t, client, tt.wantClient...)
 		})
+	}
+}
+
+// writeCover writes the cover of the disc id in the cache of cuer, modified
+// at modTime.
+func writeCover(t *testing.T, cuer *fakeCuer, id string, modTime time.Time) string {
+	t.Helper()
+	cuer.cacheDir = t.TempDir()
+	cover := cuer.CoverPath(id)
+	if err := os.MkdirAll(filepath.Dir(cover), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cover, []byte("jpeg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(cover, modTime, modTime); err != nil {
+		t.Fatal(err)
+	}
+	return cover
+}
+
+func TestKeepDiscCover(t *testing.T) {
+	modTime := time.Date(2026, 10, 24, 17, 46, 2, 0, time.UTC)
+	cuer := &fakeCuer{res: testResult}
+	writeCover(t, cuer, "9c0bf40c", modTime)
+	tu := newDiscTestTuner(t, &fakeClient{}, cuer)
+
+	if err := tu.playDisc(testDrive); err != nil {
+		t.Fatal(err)
+	}
+	if got := tu.State().Disc.CoverModTime; !got.Equal(modTime) {
+		t.Errorf("CoverModTime = %v, want %v", got, modTime)
+	}
+	// The disc given is left as it is
+	if !readyDisc.CoverModTime.IsZero() {
+		t.Error("keepDisc() modified the disc it was given")
+	}
+
+	// Unknown disc: no id, no cover
+	cuer.res, cuer.err = nil, errFake
+	if err := tu.playDisc(testDrive); err != nil {
+		t.Fatal(err)
+	}
+	if got := tu.State().Disc.CoverModTime; !got.IsZero() {
+		t.Errorf("CoverModTime of an unknown disc = %v, want none", got)
+	}
+}
+
+func TestDiscCover(t *testing.T) {
+	cuer := &fakeCuer{}
+	cover := writeCover(t, cuer, "9c0bf40c", time.Now())
+	p := newTestPlayer(&fakeClient{}, &fakeMounter{})
+	p.Cuer = cuer
+
+	got, err := p.DiscCover("9c0bf40c")
+	if err != nil || got != cover {
+		t.Errorf("DiscCover() = %q, %v, want %q", got, err, cover)
+	}
+	if _, err := p.DiscCover("00000000"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("DiscCover() of a disc without cover error = %v, want fs.ErrNotExist", err)
+	}
+	p.Cuer = nil
+	if _, err := p.DiscCover("9c0bf40c"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("DiscCover() without cue cache error = %v, want fs.ErrNotExist", err)
 	}
 }

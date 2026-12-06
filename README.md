@@ -32,7 +32,7 @@
 ## Features
 
 - **Automated Audio Disc Playback:** Detects and plays inserted audio discs using `go-disc-cuer` for CUE file generation.
-- **USB Media Playback:** Monitors removable USB drives and plays media files on the MPD server.
+- **USB Media Playback:** Monitors removable USB drives and plays media files on the MPD server. What is playing goes on until the MPD database holds the files of the drive.
 - **Robust Reconnection Logic:** Automatically reconnects to the MPD server if the connection is lost.
 - **Flexible Configuration:** Supports configuration via YAML files or environment variables.
 - **Audio Notifications:** Plays sound notifications for device events (insertion, removal) and critical errors.
@@ -125,7 +125,7 @@ Without command, `mpd-discplayer` runs as a daemon. The following commands run a
 | `disc clear` | Stop playback if a disc track is playing, then remove the disc tracks from the queue |
 | `disc eject [--device <device>]` | Same as `disc clear`, then eject the disc. Useful for drives without an eject button, or to eject from a UI |
 | `mount list` | List the USB storages mounted in MPD, one per line: the mount name, then the storage |
-| `mount play <name>` | Clear the MPD queue, load the files of the USB storage mounted as `<name>` and start playback |
+| `mount play <name>` | Update the MPD database with the files of the USB storage mounted as `<name>`, then replace the queue with them and start playback. What is playing goes on until the update is done |
 | `mount stop <name>` | Stop playback if a file of the USB storage is playing. The queue is left untouched |
 | `mount clear <name>` | Stop playback if a file of the USB storage is playing, then remove its files from the queue |
 | `mount eject <name>` | Same as `mount clear <name>`, then unmount it from MPD, so it can be unplugged safely |
@@ -309,6 +309,8 @@ The file should be written in YAML format, and a sample structure is shown below
 ```yaml
 gnuHelloEmail: "your-email@example.com"
 gnuDbUrl: "https://gnudb.gnudb.org"
+httpTimeout: "10s"
+coverArtTimeout: "30s"
 
 MPDConnection:
   Type: "tcp"
@@ -396,6 +398,8 @@ If a configuration file is not provided, you can use environment variables to se
 |--------------------------------|--------------------------------------|--------------------------------|
 | `MPD_DISCPLAYER_GNUHELLOEMAIL`     | `gnuHelloEmail`      | *(no default,  empty value disable the integration)*      |
 | `MPD_DISCPLAYER_GNUDBURL`          | `gnuDbUrl`           | `https://gnudb.gnudb.org`    |
+| `MPD_DISCPLAYER_HTTPTIMEOUT`       | `httpTimeout`        | `10s` (one GNUDB or MusicBrainz request, in seconds without a unit) |
+| `MPD_DISCPLAYER_COVERARTTIMEOUT`   | `coverArtTimeout`    | `30s` (one cover download, in seconds without a unit) |
 | `MPD_DISCPLAYER_MPDCONNECTION_TYPE`         | `MPDConnection.Type` | `tcp`                        |
 | `MPD_DISCPLAYER_MPDCONNECTION_ADDRESS`      | `MPDConnection.Address` | `127.0.0.1:6600`   |
 | `MPD_DISCPLAYER_MPDCONNECTION_RECONNECTWAIT`      | `MPDConnection.ReconnectWait` | `30` (in seconds)          |

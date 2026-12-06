@@ -33,6 +33,7 @@
 
 - **Automated Audio Disc Playback:** Detects and plays inserted audio discs using `go-disc-cuer` for CUE file generation.
 - **USB Media Playback:** Monitors removable USB drives and plays media files on the MPD server. What is playing goes on until the MPD database holds the files of the drive.
+- **Disc Kept Across Restarts:** At startup, a disc already playing is read from the MPD queue, never from the drive, which would interrupt it. Any other disc is read from the drive, as is the disc while MPD cannot be reached yet. Its id is kept with its drive in `$XDG_RUNTIME_DIR/mpd-discplayer/disc.json` for MPD before 0.24, which does not tell the CUE file it loaded.
 - **Robust Reconnection Logic:** Automatically reconnects to the MPD server if the connection is lost.
 - **Flexible Configuration:** Supports configuration via YAML files or environment variables.
 - **Audio Notifications:** Plays sound notifications for device events (insertion, removal) and critical errors.
@@ -218,7 +219,9 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
 
 `mounts`: the USB storages mounted in MPD, the same list as `GET /player/mounts`.
 
-A successful action answers `202 Accepted`. When MPD cannot be reached or fails the request, a route answers `502 Bad Gateway`; so does `GET /player/status` while the daemon is not connected to MPD. When no drive or several drives hold a disc, an action answers `409 Conflict`, an unknown mount name `404`, an invalid request body `400`, `413` or `415`, other failures `500`, with the error as plain text. CORS allows any origin.
+Ejecting a drive other than the one of the disc playing, an empty one for instance, leaves it playing: MPD plays a single disc.
+
+A successful action answers `202 Accepted`. When MPD cannot be reached or fails the request, a route answers `502 Bad Gateway`; so does `GET /player/status` while the daemon is not connected to MPD. When no drive or several drives hold a disc, or the TOC of the drive cannot be read, an action answers `409 Conflict`, an unknown mount name `404`, an invalid request body `400`, `413` or `415`, other failures `500`, with the error as plain text. CORS allows any origin.
 
 ```bash
 curl -X POST http://127.0.0.1:8019/player/disc/eject

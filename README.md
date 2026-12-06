@@ -133,7 +133,7 @@ Without command, `mpd-discplayer` runs as a daemon. The following commands run a
 | `mount eject <name>` | Same as `mount clear <name>`, then unmount it from MPD, so it can be unplugged safely |
 | `stream play <url>` | Clear the MPD queue, add the URL, a webradio for instance, and start playback |
 | `stop` | Stop playback, whatever is playing. The queue is left untouched |
-| `status` | Print the playback state, one `key: value` per line with the keys of [`GET /player/status`](#web-api) and leaving out what is missing, then one `mounts: <name>\t<storage>` line per USB storage mounted in MPD |
+| `status` | Print the playback state, one `key: value` per line with the keys of [`GET /player/status`](#web-api) and leaving out what is missing, then one `mounts: <name>\t<storage>` line per USB storage mounted in MPD. The disc is left out: only the daemon knows it |
 
 | Option | Description |
 |---|---|
@@ -183,7 +183,8 @@ When enabled (see [Web API Options](#web-api-options)), the daemon exposes the s
 | `POST /player/mounts/{name}/eject` | Same as `mount eject <name>` |
 | `POST /player/stream/play` | Same as `stream play`, for an `http` or `https` URL only. JSON body: `{"url": "<url>"}` |
 | `POST /player/stop` | Same as `stop` |
-| `GET /player/status` | Playback state and USB storages mounted in MPD, as JSON (see below) |
+| `GET /player/status` | Playback state, disc in the drive and USB storages mounted in MPD, as JSON (see below) |
+| `GET /discs/{id}/cover` | Cover of the disc `id` from the CUE cache, as JPEG. Use the URL given in the status |
 
 With the `symlink` mount method, the mount list is empty and the other mount routes answer `404`.
 
@@ -206,6 +207,17 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
     "elapsed": 102.3,
     "duration": 224
   },
+  "disc": {
+    "id": "9c0bf40c",
+    "device": "/dev/sr0",
+    "status": "ready",
+    "album": "Reprise des negociations",
+    "artist": "Benabar",
+    "date": "2005",
+    "genre": "Chanson",
+    "tracks": ["Le diner", "Maritie et Gilbert Carpentier", "..."],
+    "cover": "discs/9c0bf40c/cover?v=1761327962345"
+  },
   "mounts": [{"name": "MUSIC", "storage": "udisks://by-uuid-3A4F-1C2B"}]
 }
 ```
@@ -218,16 +230,22 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
 - `elapsed` and `duration` are in seconds; `duration` is `null` for a stream, and for the first seconds of a disc while the drive spins up.
 - A field is `null` when there is no current song, or when the tag is missing.
 
+`disc`, `null` without an audio disc in a drive:
+- `status`: `resolving` while the disc metadata is looked up after insertion, only `device` being known, then `ready`, even when MPD failed to play it.
+- `id`: the disc id in the CUE cache; `album`, `artist`, `date`, `genre` and `tracks` (the track titles, in order) come from its CUE file. A disc unknown to GNUDB and MusicBrainz has no `id` nor metadata, and one empty title per track.
+- `cover`: URL of the cover, `null` without one. It is relative to the root of the API, so it also resolves behind a proxy prefix. It changes with the cover: asked with its `v` parameter, the cover can be cached forever; without, the client checks it each time.
+
 `mounts`: the USB storages mounted in MPD, the same list as `GET /player/mounts`.
 
-Ejecting a drive other than the one of the disc playing, an empty one for instance, leaves it playing: MPD plays a single disc.
+Ejecting a drive other than the one of `disc`, an empty one for instance, leaves the disc playing: MPD plays a single disc.
 
-A successful action answers `202 Accepted`. When MPD cannot be reached or fails the request, a route answers `502 Bad Gateway`; so does `GET /player/status` while the daemon is not connected to MPD. When no drive or several drives hold a disc, or the TOC of the drive cannot be read, an action answers `409 Conflict`, an unknown mount name `404`, an invalid request body `400`, `413` or `415`, other failures `500`, with the error as plain text. CORS allows any origin.
+A successful action answers `202 Accepted`. When MPD cannot be reached or fails the request, a route answers `502 Bad Gateway`; so do `GET /player/status` and `GET /player/mounts` while the daemon is not connected to MPD. When no drive or several drives hold a disc, or the TOC of the drive cannot be read, an action answers `409 Conflict`, an unknown mount name or a missing cover `404`, an invalid request body `400`, `413` or `415`, other failures `500`, with the error as plain text. CORS allows any origin.
 
 ```bash
 curl -X POST http://127.0.0.1:8019/player/disc/eject
 curl http://127.0.0.1:8019/player/status
 curl http://127.0.0.1:8019/player/mounts
+curl -o cover.jpg http://127.0.0.1:8019/discs/9c0bf40c/cover
 curl -X POST http://127.0.0.1:8019/player/mounts/MYUSB/play
 curl -X POST -H 'Content-Type: application/json' -d '{"url": "https://stream.example.com/radio.mp3"}' http://127.0.0.1:8019/player/stream/play
 curl -X POST --unix-socket /run/user/1000/mpd-discplayer.sock http://localhost/player/disc/eject

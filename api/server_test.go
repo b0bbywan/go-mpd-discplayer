@@ -254,32 +254,34 @@ func ptr(f float64) *float64 { return &f }
 
 func TestStatus(t *testing.T) {
 	usb := []mpdplayer.Mount{{Name: "MUSIC", Storage: "udisks://by-uuid-3A4F-1C2B"}}
+	// Read on a +01:00 clock, reported in UTC
+	at := time.Date(2026, 12, 6, 22, 4, 5, 123456789, time.FixedZone("CET", 3600))
 	tests := []struct {
 		name   string
 		status mpdplayer.Status
 		want   string
 	}{
 		{"disc", mpdplayer.Status{Mounts: usb, Playback: mpdplayer.Playback{
-			State: "play", Source: mpdplayer.SourceDisc,
+			At: at, State: "play", Source: mpdplayer.SourceDisc,
 			Title: "Bruxelles", Artist: "Benabar", Album: "Reprise des negociations",
 			Position: 4, Length: 12, Elapsed: ptr(102.3), Duration: ptr(224),
-		}}, `{"playback":{"state":"play","source":"disc","mount":null,"title":"Bruxelles","artist":"Benabar",` +
+		}}, `{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"play","source":"disc","mount":null,"title":"Bruxelles","artist":"Benabar",` +
 			`"album":"Reprise des negociations","name":null,"url":null,"position":4,"length":12,"elapsed":102.3,"duration":224},` +
 			`"mounts":[{"name":"MUSIC","storage":"udisks://by-uuid-3A4F-1C2B"}]}`},
 		{"mount", mpdplayer.Status{Mounts: usb, Playback: mpdplayer.Playback{
-			State: "pause", Source: mpdplayer.SourceMount, Mount: "MUSIC",
+			At: at, State: "pause", Source: mpdplayer.SourceMount, Mount: "MUSIC",
 			Position: 1, Length: 1, Elapsed: ptr(0), Duration: ptr(60),
-		}}, `{"playback":{"state":"pause","source":"mount","mount":"MUSIC","title":null,"artist":null,` +
+		}}, `{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"pause","source":"mount","mount":"MUSIC","title":null,"artist":null,` +
 			`"album":null,"name":null,"url":null,"position":1,"length":1,"elapsed":0,"duration":60},` +
 			`"mounts":[{"name":"MUSIC","storage":"udisks://by-uuid-3A4F-1C2B"}]}`},
 		{"stream", mpdplayer.Status{Playback: mpdplayer.Playback{
-			State: "play", Source: mpdplayer.SourceStream, URL: "https://radio.example/live",
+			At: at, State: "play", Source: mpdplayer.SourceStream, URL: "https://radio.example/live",
 			Title: "Live", Name: "Radio", Position: 1, Length: 1, Elapsed: ptr(12),
-		}}, `{"playback":{"state":"play","source":"stream","mount":null,"title":"Live","artist":null,` +
+		}}, `{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"play","source":"stream","mount":null,"title":"Live","artist":null,` +
 			`"album":null,"name":"Radio","url":"https://radio.example/live","position":1,"length":1,"elapsed":12,"duration":null},` +
 			`"mounts":[]}`},
-		{"stopped", mpdplayer.Status{Playback: mpdplayer.Playback{State: "stop"}},
-			`{"playback":{"state":"stop","source":null,"mount":null,"title":null,"artist":null,` +
+		{"stopped", mpdplayer.Status{Playback: mpdplayer.Playback{At: at, State: "stop"}},
+			`{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"stop","source":null,"mount":null,"title":null,"artist":null,` +
 				`"album":null,"name":null,"url":null,"position":null,"length":0,"elapsed":null,"duration":null},` +
 				`"mounts":[]}`},
 	}

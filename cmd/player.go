@@ -41,6 +41,7 @@ type playerClient interface {
 	USBMounts() ([]mpdplayer.Mount, error)
 	Status() (mpdplayer.Status, error)
 	Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error)
+	Watch(ctx context.Context, w mpdplayer.Watch)
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"sync"
 
@@ -21,6 +22,12 @@ type Tuner struct {
 	player   *Player
 	handlers []Handler
 	store    state.Store
+
+	// refreshMu makes the reads of MPD into the state go one at a time, so
+	// they are stored in the order they were read. Unlike the store lock, it
+	// is held across MPD calls: a slow reconnect delays the next read, never
+	// the other updates of the state.
+	refreshMu sync.Mutex
 }
 
 // The API drives the Tuner. Each action is written out, so that none reaches
@@ -39,8 +46,12 @@ func NewTuner(ctx context.Context, cancel context.CancelFunc, player *Player) *T
 // Start runs the scheduler and the device detection.
 func (t *Tuner) Start() {
 	t.player.StartScheduler()
-	// MPD may have kept mounts from a previous run
-	t.refreshMounts()
+
+	t.wg.Add(1)
+	go func() {
+		defer t.wg.Done()
+		t.player.Client.Watch(t.ctx, t.mpdWatch())
+	}()
 
 	detector := detect.NewUdevDetector()
 	events := make(chan detect.DeviceEvent)
@@ -114,16 +125,67 @@ func (t *Tuner) State() state.State {
 }
 
 // refreshMounts copies the USB storages mounted in MPD into the state. On
-// error the state keeps the previous list. MPD is read within the update, so
-// two refreshes cannot store their lists in the wrong order.
+// error the state keeps the previous list.
 func (t *Tuner) refreshMounts() {
+	t.refreshMu.Lock()
+	defer t.refreshMu.Unlock()
+	mounts, err := t.player.Mounts()
+	if err != nil {
+		log.Printf("warning: failed to refresh the mounts: %v", err)
+		return
+	}
 	t.store.Update(func(st state.State) state.State {
-		mounts, err := t.player.Mounts()
-		if err != nil {
-			log.Printf("warning: failed to refresh the mounts: %v", err)
-			return st
-		}
 		st.Mounts = mounts
+		return st
+	})
+}
+
+// mpdWatch keeps the state in step with MPD.
+func (t *Tuner) mpdWatch() mpdplayer.Watch {
+	// The mounts first: they tell the songs played from a USB storage
+	refreshAll := func() {
+		t.refreshMounts()
+		t.refreshPlayback()
+	}
+	return mpdplayer.Watch{
+		// MPD may have kept mounts from a previous run, or changed them while
+		// it could not be reached
+		Connected:       refreshAll,
+		PlaybackChanged: t.refreshPlayback,
+		// Mounted or unmounted by another client: the CLI, mpc
+		MountsChanged: refreshAll,
+		Disconnected: func(err error) {
+			log.Printf("warning: lost the connection to MPD: %v", err)
+			t.setPlayback(nil)
+		},
+	}
+}
+
+// refreshPlayback copies the playback MPD reports into the state, nil when
+// it cannot be read. The mounts of the state tell the songs played from a
+// USB storage: only refreshMounts writes them, and not meanwhile.
+func (t *Tuner) refreshPlayback() {
+	t.refreshMu.Lock()
+	defer t.refreshMu.Unlock()
+	var next *mpdplayer.Playback
+	if pb, err := t.player.playback(t.State().Mounts); err != nil {
+		log.Printf("warning: failed to refresh the playback: %v", err)
+	} else {
+		next = &pb
+	}
+	t.storePlayback(next)
+}
+
+// setPlayback stores pb as the playback, after any read of MPD under way.
+func (t *Tuner) setPlayback(pb *mpdplayer.Playback) {
+	t.refreshMu.Lock()
+	defer t.refreshMu.Unlock()
+	t.storePlayback(pb)
+}
+
+func (t *Tuner) storePlayback(pb *mpdplayer.Playback) {
+	t.store.Update(func(st state.State) state.State {
+		st.Playback = pb
 		return st
 	})
 }
@@ -179,12 +241,15 @@ func (t *Tuner) EjectMount(name string) error {
 	return err
 }
 
-// Status reads the playback state from MPD, and the mounts from the state.
+// errNoPlayback is the status asked while MPD cannot be reached.
+var errNoPlayback = fmt.Errorf("%w: no connection to MPD", mpdplayer.ErrMPD)
+
+// Status returns the playback and the mounts of the state, without asking
+// MPD. It fails with mpdplayer.ErrMPD while MPD cannot be reached.
 func (t *Tuner) Status() (mpdplayer.Status, error) {
-	mounts := t.State().Mounts
-	pb, err := t.player.playback(mounts)
-	if err != nil {
-		return mpdplayer.Status{}, err
+	st := t.State()
+	if st.Playback == nil {
+		return mpdplayer.Status{}, errNoPlayback
 	}
-	return mpdplayer.Status{Playback: pb, Mounts: mounts}, nil
+	return mpdplayer.Status{Playback: *st.Playback, Mounts: st.Mounts}, nil
 }

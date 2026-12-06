@@ -124,7 +124,7 @@ func TestTunerActions(t *testing.T) {
 		{"Stop", func(p api.Player) error { return p.Stop() }, []string{"Stop"}, false},
 		// The mounts come from the state, MPD is not asked for them
 		{"Mounts", func(p api.Player) error { _, err := p.Mounts(); return err }, nil, false},
-		{"Status", func(p api.Player) error { _, err := p.Status(); return err }, []string{"Playback MYUSB"}, false},
+		{"Status", func(p api.Player) error { _, err := p.Status(); return err }, nil, false},
 		{"PlayMount", func(p api.Player) error { return p.PlayMount("MYUSB") }, []string{"StartUSBPlayback MYUSB"}, false},
 		{"StopMount", func(p api.Player) error { return p.StopMount("MYUSB") }, []string{"StopIfPlaying MYUSB/"}, false},
 		{"ClearMount", func(p api.Player) error { return p.ClearMount("MYUSB") }, []string{"StopAndRemove MYUSB/"}, false},
@@ -139,6 +139,7 @@ func TestTunerActions(t *testing.T) {
 			tu := newTestTuner(client, &fakeMounter{})
 			tu.store.Update(func(st state.State) state.State {
 				st.Mounts = []mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}}
+				st.Playback = &mpdplayer.Playback{State: "stop"}
 				return st
 			})
 			err := tt.action(tu)
@@ -183,5 +184,103 @@ func TestRefreshMounts(t *testing.T) {
 	tu.refreshMounts()
 	if got := tu.State().Mounts; got != nil {
 		t.Errorf("state mounts after unmount = %v, want none", got)
+	}
+}
+
+func TestTunerWatchesPlayback(t *testing.T) {
+	usb := []mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}}
+	client := &fakeClient{mounts: usb, playback: mpdplayer.Playback{State: "play", Source: mpdplayer.SourceMount, Mount: "MYUSB"}}
+	tu := newTestTuner(client, &fakeMounter{})
+	watch := tu.mpdWatch()
+
+	// Nothing is known before the watch connects
+	if _, err := tu.Status(); !errors.Is(err, mpdplayer.ErrMPD) {
+		t.Fatalf("Status() before connecting = %v, want ErrMPD", err)
+	}
+
+	// Connected: the mounts, then the playback with them
+	client.calls = nil
+	watch.Connected()
+	if want := []string{"USBMounts", "Playback MYUSB"}; !reflect.DeepEqual(client.calls, want) {
+		t.Errorf("client calls on connect = %v, want %v", client.calls, want)
+	}
+	st, err := tu.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Playback.State != "play" || !reflect.DeepEqual(st.Mounts, usb) {
+		t.Errorf("Status() = %+v", st)
+	}
+
+	// PlaybackChanged: the playback only, the status read from the state
+	client.calls = nil
+	client.playback = mpdplayer.Playback{State: "pause"}
+	watch.PlaybackChanged()
+	if want := []string{"Playback MYUSB"}; !reflect.DeepEqual(client.calls, want) {
+		t.Errorf("client calls on change = %v, want %v", client.calls, want)
+	}
+	client.calls = nil
+	if st, _ := tu.Status(); st.Playback.State != "pause" || client.calls != nil {
+		t.Errorf("Status() = %+v with client calls %v, want pause from the state", st, client.calls)
+	}
+
+	// MountsChanged, by the CLI or mpc: the mounts, then the playback with them
+	client.calls = nil
+	client.mounts = nil
+	watch.MountsChanged()
+	if want := []string{"USBMounts", "Playback"}; !reflect.DeepEqual(client.calls, want) {
+		t.Errorf("client calls on mount change = %v, want %v", client.calls, want)
+	}
+	if st := tu.State(); st.Mounts != nil {
+		t.Errorf("mounts after the unmount = %v, want none", st.Mounts)
+	}
+
+	// A failed read leaves the playback unknown
+	client.fail = map[string]bool{"Playback": true}
+	watch.PlaybackChanged()
+	if _, err := tu.Status(); !errors.Is(err, mpdplayer.ErrMPD) {
+		t.Errorf("Status() after a failed read = %v, want ErrMPD", err)
+	}
+
+	// Disconnected: the playback is unknown until the next connection
+	client.fail = nil
+	watch.Connected()
+	watch.Disconnected(errFake)
+	if _, err := tu.Status(); !errors.Is(err, mpdplayer.ErrMPD) {
+		t.Errorf("Status() after disconnect = %v, want ErrMPD", err)
+	}
+}
+
+// A slow read of MPD, a reconnect, must not hold the other updates of the
+// state: a disc being resolved is reported at once.
+func TestTunerRefreshDoesNotBlockState(t *testing.T) {
+	reading, release := make(chan struct{}), make(chan struct{})
+	client := &fakeClient{reading: reading, release: release}
+	tu := newTestTuner(client, &fakeMounter{})
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tu.refreshPlayback()
+	}()
+	<-reading
+
+	updated := make(chan struct{})
+	go func() {
+		defer close(updated)
+		tu.store.Update(func(st state.State) state.State {
+			st.Disc = &state.Disc{Device: "/dev/sr0", Status: state.Resolving}
+			return st
+		})
+	}()
+	select {
+	case <-updated:
+	case <-time.After(time.Second):
+		t.Fatal("the state update waited for the read of MPD")
+	}
+	close(release)
+	<-done
+	if st := tu.State(); st.Disc == nil || st.Playback == nil {
+		t.Errorf("state = %+v, want the disc and the playback", st)
 	}
 }

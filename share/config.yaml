@@ -6,6 +6,10 @@
 #gnuHelloEmail: "you@example.com"
 #gnuDbUrl: "http://gnudb.gnudb.org"
 
+# Longest time of one GNUDB or MusicBrainz request, and of one cover download
+#httpTimeout: "10s"
+#coverArtTimeout: "30s"
+
 # MPD connection configuration
 MPDConnection:
   # Connection type: "unix" (recommended) or "tcp"

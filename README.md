@@ -174,22 +174,23 @@ When enabled (see [Web API Options](#web-api-options)), the daemon exposes the s
 | `POST /player/disc/stop` | Same as `disc stop` |
 | `POST /player/disc/clear` | Same as `disc clear` |
 | `POST /player/disc/eject` | Same as `disc eject`, on the drive holding a disc of any kind, or the only drive when its tray is empty |
-| `GET /player/mounts` | Same as `mount list`, as JSON: `[{"name": "MYUSB", "storage": "udisks://..."}]` |
+| `GET /player/mounts` | Same as `mount list`, as JSON: `[{"name": "MYUSB", "storage": "udisks://..."}]`, from what the daemon knows like the status |
 | `POST /player/mounts/{name}/play` | Same as `mount play <name>` |
 | `POST /player/mounts/{name}/stop` | Same as `mount stop <name>` |
 | `POST /player/mounts/{name}/clear` | Same as `mount clear <name>` |
 | `POST /player/mounts/{name}/eject` | Same as `mount eject <name>` |
 | `POST /player/stream/play` | Same as `stream play`, for an `http` or `https` URL only. JSON body: `{"url": "<url>"}` |
 | `POST /player/stop` | Same as `stop` |
-| `GET /player/status` | Same as `status`, as JSON (see below) |
+| `GET /player/status` | Playback state and USB storages mounted in MPD, as JSON (see below) |
 
 With the `symlink` mount method, the mount list is empty and the other mount routes answer `404`.
 
-`GET /player/status` reads the state from MPD:
+`GET /player/status` answers from what the daemon knows, without asking MPD: it watches the MPD playback, queue and mounts, and reads them all again each time it connects to MPD. A storage mounted or unmounted in MPD by another client, `mpc` or the `mount` commands, is seen too:
 
 ```json
 {
   "playback": {
+    "at": "2026-10-24T17:46:02.345Z",
     "state": "play",
     "source": "disc",
     "mount": null,
@@ -207,13 +208,17 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
 }
 ```
 
+`playback`:
+- `at`: when the state was read from MPD, in UTC: `elapsed` is the time played at that moment. While playing, add the time since `at` to get the time played now.
 - `state`: `play`, `pause` or `stop`.
 - `source`: where the current song comes from: `disc`, `mount` (its name in `mount`), `stream` (its URL in `url`, the station name in `name` when the webradio sends one) or `library`.
 - `position`: position of the current song in the queue, from 1; `length`: number of songs in the queue.
-- `elapsed` and `duration` are in seconds; `duration` is `null` for a stream.
+- `elapsed` and `duration` are in seconds; `duration` is `null` for a stream, and for the first seconds of a disc while the drive spins up.
 - A field is `null` when there is no current song, or when the tag is missing.
 
-A successful action answers `202 Accepted`. When MPD cannot be reached or fails the request, a route answers `502 Bad Gateway`. When no drive or several drives hold a disc, an action answers `409 Conflict`, an unknown mount name `404`, an invalid request body `400`, `413` or `415`, other failures `500`, with the error as plain text. CORS allows any origin.
+`mounts`: the USB storages mounted in MPD, the same list as `GET /player/mounts`.
+
+A successful action answers `202 Accepted`. When MPD cannot be reached or fails the request, a route answers `502 Bad Gateway`; so does `GET /player/status` while the daemon is not connected to MPD. When no drive or several drives hold a disc, an action answers `409 Conflict`, an unknown mount name `404`, an invalid request body `400`, `413` or `415`, other failures `500`, with the error as plain text. CORS allows any origin.
 
 ```bash
 curl -X POST http://127.0.0.1:8019/player/disc/eject

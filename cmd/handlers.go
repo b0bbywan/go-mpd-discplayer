@@ -63,62 +63,70 @@ func NewBasicHandler(kind detect.DeviceKind,
 	}
 }
 
-func (player *Player) newDiscHandler() {
+func (t *Tuner) newDiscHandler() {
 	discHandler := NewBasicHandler(
 		detect.DeviceDisc,
 		// processAdd
 		func(ctx context.Context, dev detect.Device) error {
-			if err := player.PlayDisc(dev.Path()); err != nil {
+			if err := t.playDisc(dev.Path()); err != nil {
 				return fmt.Errorf("[%s] Error starting %s playback: %w", detect.DeviceDisc, dev.Path(), err)
 			}
 			return nil
 		},
 		// processRemove
 		func(ctx context.Context, dev detect.Device) error {
-			if err := player.ClearDisc(); err != nil {
+			if err := t.removeDisc(dev.Path()); err != nil {
 				return fmt.Errorf("[%s] %s removed: %w", detect.DeviceDisc, dev.Path(), err)
 			}
 			return nil
 		},
-		// processPresent: no autoplay at startup
-		nil,
+		// processPresent: keep the disc in the state, no autoplay at startup
+		func(ctx context.Context, dev detect.Device) error {
+			if err := t.presentDisc(dev.Path()); err != nil {
+				return fmt.Errorf("[%s] Error reading %s at startup: %w", detect.DeviceDisc, dev.Path(), err)
+			}
+			return nil
+		},
 	)
 
-	player.handlers = append(player.handlers, discHandler)
+	t.handlers = append(t.handlers, discHandler)
 }
 
-func (player *Player) newUSBHandler() {
+func (t *Tuner) newUSBHandler() {
 	usbHandler := NewBasicHandler(
 		detect.DeviceUSB,
 		// processAdd
 		func(ctx context.Context, dev detect.Device) error {
-			relPath, err := player.mountUSB(dev)
+			relPath, err := t.mountUSB(dev)
 			if err != nil {
 				return err
 			}
-			if err = player.Client.StartUSBPlayback(relPath); err != nil {
+			t.refreshMounts()
+			if err = t.player.Client.StartUSBPlayback(relPath); err != nil {
 				return fmt.Errorf("[%s] Error starting %s:%s USB playback: %w", detect.DeviceUSB, dev.Path(), relPath, err)
 			}
 			return nil
 		},
 		// processRemove
 		func(ctx context.Context, dev detect.Device) error {
-			relPath, err := player.Mounter.Unmount(dev.Udev())
+			relPath, err := t.player.Mounter.Unmount(dev.Udev())
+			t.refreshMounts()
 			if err != nil {
 				return fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
 			}
-			if err = player.Client.StopAndRemove(relPath); err != nil {
+			if err = t.player.Client.StopAndRemove(relPath); err != nil {
 				return fmt.Errorf("[%s] Error stopping %s USB playback: %w", detect.DeviceUSB, dev.Path(), err)
 			}
 			return nil
 		},
 		// processPresent: mount and refresh the library, without touching the queue
 		func(ctx context.Context, dev detect.Device) error {
-			relPath, err := player.mountUSB(dev)
+			relPath, err := t.mountUSB(dev)
 			if err != nil {
 				return err
 			}
-			if err = player.Client.UpdateDB(relPath); err != nil {
+			t.refreshMounts()
+			if err = t.player.Client.UpdateDB(relPath); err != nil {
 				return fmt.Errorf("[%s] Error updating database for %s:%s: %w", detect.DeviceUSB, dev.Path(), relPath, err)
 			}
 			log.Printf("[%s] %s available at %s", detect.DeviceUSB, dev.Path(), relPath)
@@ -126,12 +134,12 @@ func (player *Player) newUSBHandler() {
 		},
 	)
 
-	player.handlers = append(player.handlers, usbHandler)
+	t.handlers = append(t.handlers, usbHandler)
 }
 
 // mountUSB exposes dev to MPD and returns its path in the library.
-func (player *Player) mountUSB(dev detect.Device) (string, error) {
-	relPath, err := player.Mounter.Mount(dev.Udev())
+func (t *Tuner) mountUSB(dev detect.Device) (string, error) {
+	relPath, err := t.player.Mounter.Mount(dev.Udev())
 	if err != nil {
 		return "", fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
 	}

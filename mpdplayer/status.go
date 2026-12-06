@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fhs/gompd/v2/mpd"
 )
@@ -19,11 +20,12 @@ const (
 
 // Playback is the MPD playback state and the song it is on.
 type Playback struct {
-	State    string // play, pause or stop
-	Source   string // one of the Source constants, "" without a current song
-	Mount    string // name of the USB storage the song is on, for SourceMount
-	Title    string // tags of the current song, "" when missing
-	Artist   string // the album artist when the song has no artist, as with a disc CUE file
+	At       time.Time // when the state was read, the time Elapsed stands for
+	State    string    // play, pause or stop
+	Source   string    // one of the Source constants, "" without a current song
+	Mount    string    // name of the USB storage the song is on, for SourceMount
+	Title    string    // tags of the current song, "" when missing
+	Artist   string    // the album artist when the song has no artist, as with a disc CUE file
 	Album    string
 	Name     string   // stream name, sent by webradios
 	URL      string   // stream URL, for SourceStream
@@ -43,27 +45,50 @@ type Status struct {
 func (rc *ReconnectingMPDClient) Status() (Status, error) {
 	var st Status
 	err := rc.execute(func(client *mpd.Client) error {
-		status, err := client.Status()
-		if err != nil {
-			return fmt.Errorf("failed to get MPD status: %w", err)
-		}
-		song, err := client.CurrentSong()
-		if err != nil {
-			return fmt.Errorf("failed to get current song: %w", err)
-		}
 		mounts, err := usbMounts(client)
 		if err != nil {
 			return err
 		}
-		st = Status{Playback: newPlayback(status, song, rc.DiscPrefixes(), mounts), Mounts: mounts}
+		pb, err := rc.readPlayback(client, mounts)
+		if err != nil {
+			return err
+		}
+		st = Status{Playback: pb, Mounts: mounts}
 		return nil
 	})
 	return st, err
 }
 
-func newPlayback(status, song mpd.Attrs, discPrefixes []string, mounts []Mount) Playback {
+// Playback reads the playback state and the current song, without asking
+// MPD for its mounts: mounts are the USB storages mounted in MPD, telling the
+// songs played from them.
+func (rc *ReconnectingMPDClient) Playback(mounts []Mount) (Playback, error) {
+	var pb Playback
+	err := rc.execute(func(client *mpd.Client) error {
+		var err error
+		pb, err = rc.readPlayback(client, mounts)
+		return err
+	})
+	return pb, err
+}
+
+func (rc *ReconnectingMPDClient) readPlayback(client *mpd.Client, mounts []Mount) (Playback, error) {
+	at := time.Now()
+	status, err := client.Status()
+	if err != nil {
+		return Playback{}, fmt.Errorf("failed to get MPD status: %w", err)
+	}
+	song, err := client.CurrentSong()
+	if err != nil {
+		return Playback{}, fmt.Errorf("failed to get current song: %w", err)
+	}
+	return newPlayback(at, status, song, rc.DiscPrefixes(), mounts), nil
+}
+
+func newPlayback(at time.Time, status, song mpd.Attrs, discPrefixes []string, mounts []Mount) Playback {
 	file := song["file"]
 	pb := Playback{
+		At:       at,
 		State:    status["state"],
 		Title:    song["Title"],
 		Artist:   cmp.Or(song["Artist"], song["AlbumArtist"]),
@@ -115,4 +140,49 @@ func optionalFloat(attrs mpd.Attrs, key string) *float64 {
 		return nil
 	}
 	return &f
+}
+
+// QueuedDisc is the disc as MPD has it in the queue.
+type QueuedDisc struct {
+	CuePath string // last playlist loaded, the disc CUE sheet when the disc was loaded from one
+	Album   string // tags of the first disc track
+	Artist  string // the album artist, the PERFORMER of the CUE sheet
+	Date    string
+	Genre   string
+	Tracks  []string // titles of the disc tracks, in queue order
+}
+
+// QueuedDisc reads the disc tracks of the queue and the last playlist loaded.
+func (rc *ReconnectingMPDClient) QueuedDisc() (QueuedDisc, error) {
+	var qd QueuedDisc
+	err := rc.execute(func(client *mpd.Client) error {
+		status, err := client.Status()
+		if err != nil {
+			return fmt.Errorf("failed to get MPD status: %w", err)
+		}
+		songs, err := client.PlaylistInfo(-1, -1)
+		if err != nil {
+			return fmt.Errorf("failed to fetch MPD playlist: %w", err)
+		}
+		qd = newQueuedDisc(status["lastloadedplaylist"], songs, rc.DiscPrefixes())
+		return nil
+	})
+	return qd, err
+}
+
+func newQueuedDisc(cuePath string, songs []mpd.Attrs, discPrefixes []string) QueuedDisc {
+	qd := QueuedDisc{CuePath: cuePath}
+	for _, song := range songs {
+		if !checkSongPath(song, discPrefixes) {
+			continue
+		}
+		if qd.Tracks == nil {
+			qd.Album = song["Album"]
+			qd.Artist = cmp.Or(song["AlbumArtist"], song["Artist"])
+			qd.Date = song["Date"]
+			qd.Genre = song["Genre"]
+		}
+		qd.Tracks = append(qd.Tracks, song["Title"])
+	}
+	return qd
 }

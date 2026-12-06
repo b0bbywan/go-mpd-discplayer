@@ -8,13 +8,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jochenvg/go-udev"
 	"github.com/spf13/viper"
 
 	"github.com/b0bbywan/go-disc-cuer/config"
+	"github.com/b0bbywan/go-disc-cuer/cue"
+	"github.com/b0bbywan/go-disc-cuer/types"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
@@ -31,7 +32,7 @@ var AppVersion = "dev"
 
 // playerClient is the part of the MPD client the player drives.
 type playerClient interface {
-	StartDiscPlayback(device string) error
+	StartDiscPlayback(device, cuePath string) error
 	StartUSBPlayback(label string) error
 	StartPlayback(uri string) error
 	Stop() error
@@ -40,9 +41,24 @@ type playerClient interface {
 	DiscPrefixes() []string
 	USBMounts() ([]mpdplayer.Mount, error)
 	Status() (mpdplayer.Status, error)
+	Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error)
+	Watch(ctx context.Context, w mpdplayer.Watch)
+	QueuedDisc() (mpdplayer.QueuedDisc, error)
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()
+}
+
+// cueResolver writes the CUE sheet of a disc and reads its metadata.
+type cueResolver interface {
+	Resolve(opts cue.Options) (*cue.Result, error)
+	// Cached reads the metadata of the cached sheet of the disc id, without
+	// reading the drive.
+	Cached(id string) (*types.DiscInfo, error)
+	// CuePath and CoverPath are the paths of the cached sheet and cover of
+	// the disc id.
+	CuePath(id string) string
+	CoverPath(id string) string
 }
 
 // deviceMounter exposes USB devices to MPD.
@@ -51,16 +67,16 @@ type deviceMounter interface {
 	Unmount(device *udev.Device) (string, error)
 }
 
+// Player drives MPD and the drives. It keeps nothing between two calls: the
+// CLI uses it alone, the daemon through the Tuner.
 type Player struct {
-	ctx       context.Context
 	cancel    context.CancelFunc
-	wg        *sync.WaitGroup
 	discSpeed int
 	Client    playerClient
+	Cuer      cueResolver // nil when the cuer config is invalid, discs then play without metadata
 	Notifier  *notifications.Notifier
 	Mounter   deviceMounter
 	scheduler *scheduler
-	handlers  []Handler
 }
 
 func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) {
@@ -96,8 +112,6 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 			return nil, fmt.Errorf("error reading config file: %w", err)
 		}
 	}
-	var wg sync.WaitGroup
-
 	mpdConnection, err := mpdplayer.NewMPDConnection(
 		viper.GetString("MPDConnection.Type"),
 		viper.GetString("MPDConnection.Address"),
@@ -116,11 +130,12 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		viper.GetString("MPDLibraryFolder"),
 		viper.GetString("MPDCueSubfolder"),
 	)
-	cuerConfig, err := config.NewConfig(AppName, AppVersion, cuerCacheLocation)
-	if err != nil {
+	var cuer cueResolver
+	if cuerConfig, err := config.NewConfig(AppName, AppVersion, cuerCacheLocation); err != nil {
 		log.Printf("Failed to create Cuer Config: %v", err)
+	} else {
+		cuer = cueCache{Generator: cue.New(cuerConfig), location: cuerConfig.GetCacheLocation()}
 	}
-	mpdClient.SetCuerConfig(cuerConfig)
 
 	mountConfig := mounts.NewMountConfig(
 		viper.GetString("MPDLibraryFolder"),
@@ -143,80 +158,14 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	scheduler := newScheduler(schedules)
 
 	return &Player{
-		ctx:       ctx,
 		cancel:    cancel,
-		wg:        &wg,
 		discSpeed: viper.GetInt("DiscSpeed"),
 		Client:    mpdClient,
+		Cuer:      cuer,
 		Notifier:  notifier,
 		Mounter:   mounter,
 		scheduler: scheduler,
 	}, nil
-}
-
-func (p *Player) Start() {
-	p.StartScheduler()
-
-	p.newDiscHandler()
-	p.newUSBHandler()
-
-	detector := detect.NewUdevDetector()
-	events := make(chan detect.DeviceEvent)
-
-	p.wg.Add(1)
-	go func() {
-		defer p.wg.Done()
-		defer close(events)
-		if err := detector.Run(p.ctx, events); err != nil {
-			log.Printf("Failed to run udev detector: %s", err)
-			p.cancel()
-		}
-	}()
-
-	p.wg.Add(1)
-	go func() {
-		defer p.wg.Done()
-		p.run(events)
-	}()
-}
-
-func (p *Player) run(events <-chan detect.DeviceEvent) {
-	for {
-		select {
-		case <-p.ctx.Done():
-			log.Println("ending dispatch")
-			return
-		case ev, ok := <-events:
-			if !ok {
-				log.Println("event channel closed, exiting")
-				return
-			}
-			p.dispatch(ev)
-		}
-	}
-}
-
-func (p *Player) dispatch(ev detect.DeviceEvent) {
-	var err error
-	for _, h := range p.handlers {
-		if !h.Handles(ev.Device.Kind()) {
-			continue
-		}
-		switch ev.Type {
-		case detect.DeviceAdded:
-			p.NotifyEvent(notifications.EventAdd)
-			err = h.OnAdd(p.ctx, ev.Device)
-		case detect.DeviceRemoved:
-			p.NotifyEvent(notifications.EventRemove)
-			err = h.OnRemove(p.ctx, ev.Device)
-		case detect.DevicePresent:
-			err = h.OnPresent(p.ctx, ev.Device)
-		}
-		if err != nil {
-			p.NotifyEvent(notifications.EventError)
-			log.Printf("[dispatcher] Error during callback execution %s %s: %s", ev.Type, ev.Device.Kind(), err)
-		}
-	}
 }
 
 func (p *Player) Close() {
@@ -230,22 +179,56 @@ func (p *Player) Close() {
 	if p.scheduler != nil {
 		p.scheduler.Close()
 	}
-	p.wg.Wait()
 }
 
 // PlayDisc replaces the queue with the disc in drive and starts playback.
 // An empty drive stands for the drive holding an audio disc.
 func (p *Player) PlayDisc(drive string) error {
-	if drive == "" {
-		var err error
-		if drive, err = detect.FindAudioDisc(); err != nil {
-			return err
-		}
+	drive, err := audioDiscDrive(drive)
+	if err != nil {
+		return err
 	}
+	p.setDiscSpeed(drive)
+	return p.startDisc(drive, p.resolveDisc(drive))
+}
+
+// audioDiscDrive is drive, or the drive holding an audio disc when empty.
+func audioDiscDrive(drive string) (string, error) {
+	if drive != "" {
+		return drive, nil
+	}
+	return detect.FindAudioDisc()
+}
+
+func (p *Player) setDiscSpeed(drive string) {
 	if err := hwcontrol.SetDiscSpeed(drive, p.discSpeed); err != nil {
 		log.Printf("warning: failed to set disc speed on %s: %v", drive, err)
 	}
-	if err := p.Client.StartDiscPlayback(drive); err != nil {
+}
+
+// resolveDisc resolves the CUE sheet of the disc in drive, reading its TOC.
+// It returns nil when the disc cannot be resolved, the disc then playing
+// without metadata.
+func (p *Player) resolveDisc(drive string) *cue.Result {
+	if p.Cuer == nil {
+		return nil
+	}
+	res, err := p.Cuer.Resolve(cue.Options{Device: drive})
+	if err != nil {
+		log.Printf("warning: failed to resolve the CUE sheet of %s: %v", drive, err)
+		return nil
+	}
+	return res
+}
+
+// startDisc replaces the queue with the disc in drive and starts playback,
+// from the CUE sheet of res when there is one.
+func (p *Player) startDisc(drive string, res *cue.Result) error {
+	cuePath := ""
+	if res != nil {
+		cuePath = res.CuePath
+	}
+	if err := p.Client.StartDiscPlayback(drive, cuePath); err != nil {
 		return fmt.Errorf("error adding tracks: %w", err)
 	}
 	return nil
@@ -303,12 +286,26 @@ func (p *Player) Status() (mpdplayer.Status, error) {
 	return status, nil
 }
 
+// playback reads the playback state, the songs of mounts coming from a USB
+// storage.
+func (p *Player) playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error) {
+	pb, err := p.Client.Playback(mounts)
+	if err != nil {
+		return mpdplayer.Playback{}, fmt.Errorf("error reading status: %w", err)
+	}
+	return pb, nil
+}
+
 // PlayMount replaces the queue with the files of the USB storage mounted as
 // name and starts playback.
 func (p *Player) PlayMount(name string) error {
 	if err := p.checkMount(name); err != nil {
 		return err
 	}
+	return p.playMount(name)
+}
+
+func (p *Player) playMount(name string) error {
 	if err := p.Client.StartUSBPlayback(name); err != nil {
 		return fmt.Errorf("error playing %s: %w", name, err)
 	}
@@ -321,6 +318,10 @@ func (p *Player) StopMount(name string) error {
 	if err := p.checkMount(name); err != nil {
 		return err
 	}
+	return p.stopMount(name)
+}
+
+func (p *Player) stopMount(name string) error {
 	if err := p.Client.StopIfPlaying(mpdplayer.MountPrefix(name)); err != nil {
 		return fmt.Errorf("error stopping %s playback: %w", name, err)
 	}
@@ -348,6 +349,10 @@ func (p *Player) EjectMount(name string) error {
 	if err := p.checkMount(name); err != nil {
 		return err
 	}
+	return p.ejectMount(name)
+}
+
+func (p *Player) ejectMount(name string) error {
 	// Clear first so MPD is not left reading a storage that is going away
 	if err := p.clearMount(name); err != nil {
 		log.Printf("warning: %v", err)
@@ -359,12 +364,17 @@ func (p *Player) EjectMount(name string) error {
 }
 
 // checkMount fails with mpdplayer.ErrUnknownMount unless name is a USB
-// storage mounted in MPD.
+// storage mounted in MPD, asking MPD.
 func (p *Player) checkMount(name string) error {
 	mounts, err := p.Mounts()
 	if err != nil {
 		return err
 	}
+	return findMount(mounts, name)
+}
+
+// findMount fails with mpdplayer.ErrUnknownMount unless name is in mounts.
+func findMount(mounts []mpdplayer.Mount, name string) error {
 	if !slices.ContainsFunc(mounts, func(m mpdplayer.Mount) bool { return m.Name == name }) {
 		return fmt.Errorf("%s: %w", name, mpdplayer.ErrUnknownMount)
 	}

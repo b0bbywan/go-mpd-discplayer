@@ -26,19 +26,28 @@ type fakeMPD struct {
 	mounts    []fakeMount
 	neighbors []string
 	commands  []string
+	// playlists maps a playlist path to its songs, for load
+	playlists map[string][]string
+	// lastLoaded is the last playlist loaded, cleared by clear as MPD does
+	lastLoaded string
+	// songTags maps a song file to its tags, for playlistinfo
+	songTags map[string]map[string]string
 	// updating is the number of status calls that still report a database update
 	updating int
 	// tags, elapsed and duration describe the current song
 	tags              map[string]string
 	elapsed, duration string
+	// changed sends a subsystem change to one connection waiting in idle
+	changed chan string
+	conns   map[net.Conn]bool
 }
 
 func newFakeMPD() *fakeMPD {
-	return &fakeMPD{current: -1}
+	return &fakeMPD{current: -1, changed: make(chan string), conns: map[net.Conn]bool{}}
 }
 
-// start serves f on a local TCP port and returns a client connected to it.
-func (f *fakeMPD) start(t *testing.T) *ReconnectingMPDClient {
+// addr starts serving f on a local TCP port and returns its address.
+func (f *fakeMPD) addr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -54,8 +63,22 @@ func (f *fakeMPD) start(t *testing.T) *ReconnectingMPDClient {
 			go f.serve(conn)
 		}
 	}()
+	return ln.Addr().String()
+}
 
-	conn, err := NewMPDConnection("tcp", ln.Addr().String(), time.Second, ".disc-cuer")
+// dropConns closes every open connection, as an MPD restart would.
+func (f *fakeMPD) dropConns() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for conn := range f.conns {
+		_ = conn.Close()
+	}
+}
+
+// start serves f on a local TCP port and returns a client connected to it.
+func (f *fakeMPD) start(t *testing.T) *ReconnectingMPDClient {
+	t.Helper()
+	conn, err := NewMPDConnection("tcp", f.addr(t), time.Second, ".disc-cuer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,18 +88,51 @@ func (f *fakeMPD) start(t *testing.T) *ReconnectingMPDClient {
 }
 
 func (f *fakeMPD) serve(conn net.Conn) {
-	defer func() { _ = conn.Close() }()
+	f.mu.Lock()
+	f.conns[conn] = true
+	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		delete(f.conns, conn)
+		f.mu.Unlock()
+		_ = conn.Close()
+	}()
 	if _, err := io.WriteString(conn, "OK MPD 0.24.0\n"); err != nil {
 		return
 	}
 
-	scanner := bufio.NewScanner(conn)
-	for scanner.Scan() {
-		line := scanner.Text()
+	// Lines are read apart, so that a noidle reaches a connection waiting in idle
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		scanner := bufio.NewScanner(conn)
+		for scanner.Scan() {
+			lines <- scanner.Text()
+		}
+	}()
+	for line := range lines {
 		if line == "close" {
 			return
 		}
-		if _, err := io.WriteString(conn, f.handle(line)); err != nil {
+		if line == "noidle" {
+			// Out of idle, MPD ignores noidle and sends no response
+			continue
+		}
+		res := f.handle(line)
+		if name, _ := parseCommand(line); name == "idle" {
+			select {
+			case sub := <-f.changed:
+				res = "changed: " + sub + "\nOK\n"
+			case l, ok := <-lines:
+				if !ok {
+					return
+				}
+				if l != "noidle" {
+					res = "ACK [5@0] {} only noidle is allowed in idle\n"
+				}
+			}
+		}
+		if _, err := io.WriteString(conn, res); err != nil {
 			return
 		}
 	}
@@ -90,9 +146,16 @@ func (f *fakeMPD) handle(line string) string {
 	name, args := parseCommand(line)
 	switch name {
 	case "clear":
-		f.queue, f.current = nil, -1
+		f.queue, f.current, f.lastLoaded = nil, -1, ""
 	case "add":
 		f.queue = append(f.queue, args[0])
+	case "load":
+		songs, ok := f.playlists[args[0]]
+		if !ok {
+			return "ACK [50@0] {load} No such playlist\n"
+		}
+		f.queue = append(f.queue, songs...)
+		f.lastLoaded = args[0]
 	case "play":
 		if len(f.queue) > 0 {
 			f.current = 0
@@ -112,7 +175,11 @@ func (f *fakeMPD) handle(line string) string {
 	case "playlistinfo":
 		var b strings.Builder
 		for i, file := range f.queue {
-			fmt.Fprintf(&b, "file: %s\nPos: %d\n", file, i)
+			fmt.Fprintf(&b, "file: %s\n", file)
+			for k, v := range f.songTags[file] {
+				fmt.Fprintf(&b, "%s: %s\n", k, v)
+			}
+			fmt.Fprintf(&b, "Pos: %d\n", i)
 		}
 		return b.String() + "OK\n"
 	case "delete":
@@ -126,10 +193,14 @@ func (f *fakeMPD) handle(line string) string {
 			f.updating--
 			return fmt.Sprintf("playlistlength: %d\nupdating_db: 1\nOK\n", len(f.queue))
 		}
-		if f.current < 0 {
-			return fmt.Sprintf("state: stop\nplaylistlength: %d\nOK\n", len(f.queue))
-		}
 		var b strings.Builder
+		if f.lastLoaded != "" {
+			fmt.Fprintf(&b, "lastloadedplaylist: %s\n", f.lastLoaded)
+		}
+		if f.current < 0 {
+			fmt.Fprintf(&b, "state: stop\nplaylistlength: %d\n", len(f.queue))
+			return b.String() + "OK\n"
+		}
 		fmt.Fprintf(&b, "state: play\nplaylistlength: %d\nsong: %d\n", len(f.queue), f.current)
 		if f.elapsed != "" {
 			fmt.Fprintf(&b, "elapsed: %s\n", f.elapsed)
@@ -140,6 +211,8 @@ func (f *fakeMPD) handle(line string) string {
 		return b.String() + "OK\n"
 	case "update":
 		return "updating_db: 1\nOK\n"
+	case "idle":
+		// answered by serve, once a change comes or the client sends noidle
 	case "listmounts":
 		var b strings.Builder
 		for _, m := range f.mounts {

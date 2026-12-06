@@ -12,6 +12,9 @@ import (
 
 	"github.com/jochenvg/go-udev"
 
+	"github.com/b0bbywan/go-disc-cuer/cue"
+	"github.com/b0bbywan/go-disc-cuer/types"
+
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 )
@@ -25,6 +28,11 @@ type fakeClient struct {
 	fail     map[string]bool
 	mounts   []mpdplayer.Mount
 	playback mpdplayer.Playback
+	queued   mpdplayer.QueuedDisc
+	// reading, when set, is told of each read of the playback, which then
+	// waits until it is closed
+	reading chan<- struct{}
+	release <-chan struct{}
 }
 
 func (c *fakeClient) record(name, arg string) error {
@@ -39,8 +47,8 @@ func (c *fakeClient) record(name, arg string) error {
 	return nil
 }
 
-func (c *fakeClient) StartDiscPlayback(device string) error {
-	return c.record("StartDiscPlayback", device)
+func (c *fakeClient) StartDiscPlayback(device, cuePath string) error {
+	return c.record("StartDiscPlayback", strings.TrimSpace(device+" "+cuePath))
 }
 func (c *fakeClient) StartUSBPlayback(label string) error { return c.record("StartUSBPlayback", label) }
 func (c *fakeClient) StartPlayback(uri string) error      { return c.record("StartPlayback", uri) }
@@ -64,6 +72,68 @@ func (c *fakeClient) Status() (mpdplayer.Status, error) {
 	return mpdplayer.Status{Playback: c.playback, Mounts: c.mounts}, c.record("Status", "")
 }
 
+func (c *fakeClient) QueuedDisc() (mpdplayer.QueuedDisc, error) {
+	return c.queued, c.record("QueuedDisc", "")
+}
+
+// Watch returns at once, the tests calling the watch themselves.
+func (c *fakeClient) Watch(context.Context, mpdplayer.Watch) {}
+
+// Playback records the names of the mounts it is given.
+func (c *fakeClient) Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error) {
+	names := make([]string, len(mounts))
+	for i, m := range mounts {
+		names[i] = m.Name
+	}
+	if c.reading != nil {
+		c.reading <- struct{}{}
+		<-c.release
+	}
+	return c.playback, c.record("Playback", strings.Join(names, " "))
+}
+
+// fakeCuer resolves every disc to res, or fails with err, calling onResolve
+// first when set. Its cache, under cacheDir or else /cache, holds the sheet
+// of info, or none with cachedErr. It records the calls reading a drive or
+// the sheets.
+type fakeCuer struct {
+	res       *cue.Result
+	err       error
+	onResolve func()
+	info      *types.DiscInfo
+	cachedErr error
+	cacheDir  string
+	calls     []string
+}
+
+func (c *fakeCuer) Resolve(opts cue.Options) (*cue.Result, error) {
+	c.calls = append(c.calls, "Resolve "+opts.Device)
+	if c.onResolve != nil {
+		c.onResolve()
+	}
+	return c.res, c.err
+}
+
+func (c *fakeCuer) Cached(id string) (*types.DiscInfo, error) {
+	c.calls = append(c.calls, "Cached "+id)
+	return c.info, c.cachedErr
+}
+
+func (c *fakeCuer) CuePath(id string) string {
+	return filepath.Join(c.cache(), id, "playlist.cue")
+}
+
+func (c *fakeCuer) CoverPath(id string) string {
+	return filepath.Join(c.cache(), id, "cover.jpg")
+}
+
+func (c *fakeCuer) cache() string {
+	if c.cacheDir == "" {
+		return "/cache"
+	}
+	return c.cacheDir
+}
+
 type fakeMounter struct {
 	relPath string
 	err     error
@@ -81,27 +151,28 @@ func (m *fakeMounter) Unmount(*udev.Device) (string, error) {
 }
 
 func newTestPlayer(client *fakeClient, mounter *fakeMounter) *Player {
-	p := &Player{ctx: context.Background(), Client: client, Mounter: mounter}
-	p.newDiscHandler()
-	p.newUSBHandler()
-	return p
+	return &Player{Client: client, Mounter: mounter}
+}
+
+func newTestTuner(client *fakeClient, mounter *fakeMounter) *Tuner {
+	return NewTuner(context.Background(), func() {}, newTestPlayer(client, mounter))
 }
 
 // callHandler runs the callback of the handler of kind for event.
-func callHandler(t *testing.T, p *Player, kind detect.DeviceKind, event detect.EventType) error {
+func callHandler(t *testing.T, tu *Tuner, kind detect.DeviceKind, event detect.EventType) error {
 	t.Helper()
 	dev := fakeDevice{kind}
-	for _, h := range p.handlers {
+	for _, h := range tu.handlers {
 		if !h.Handles(kind) {
 			continue
 		}
 		switch event {
 		case detect.DeviceAdded:
-			return h.OnAdd(p.ctx, dev)
+			return h.OnAdd(tu.ctx, dev)
 		case detect.DeviceRemoved:
-			return h.OnRemove(p.ctx, dev)
+			return h.OnRemove(tu.ctx, dev)
 		case detect.DevicePresent:
-			return h.OnPresent(p.ctx, dev)
+			return h.OnPresent(tu.ctx, dev)
 		}
 	}
 	t.Fatalf("no %s handler", kind)
@@ -122,25 +193,27 @@ func TestDeviceHandlers(t *testing.T) {
 		{kind: detect.DeviceDisc, event: detect.DeviceAdded, wantClient: []string{"StartDiscPlayback /dev/fake"}},
 		{kind: detect.DeviceDisc, event: detect.DeviceAdded, fail: "StartDiscPlayback", wantClient: []string{"StartDiscPlayback /dev/fake"}, wantErr: true},
 		{kind: detect.DeviceDisc, event: detect.DeviceRemoved, wantClient: []string{"StopAndRemove cdda:// .disc-cuer/"}},
-		{kind: detect.DeviceDisc, event: detect.DevicePresent},
+		// Kept once MPD tells no disc is playing, without starting playback
+		{kind: detect.DeviceDisc, event: detect.DevicePresent, wantClient: []string{"Playback"}},
 
-		{kind: detect.DeviceUSB, event: detect.DeviceAdded, wantMounter: []string{"Mount"}, wantClient: []string{"StartUSBPlayback KEY"}},
+		// The mounts of the state are refreshed after each mount and unmount
+		{kind: detect.DeviceUSB, event: detect.DeviceAdded, wantMounter: []string{"Mount"}, wantClient: []string{"USBMounts", "StartUSBPlayback KEY"}},
 		{kind: detect.DeviceUSB, event: detect.DeviceAdded, mountErr: errFake, wantMounter: []string{"Mount"}, wantErr: true},
-		{kind: detect.DeviceUSB, event: detect.DeviceAdded, fail: "StartUSBPlayback", wantMounter: []string{"Mount"}, wantClient: []string{"StartUSBPlayback KEY"}, wantErr: true},
-		{kind: detect.DeviceUSB, event: detect.DeviceRemoved, wantMounter: []string{"Unmount"}, wantClient: []string{"StopAndRemove KEY"}},
-		{kind: detect.DeviceUSB, event: detect.DeviceRemoved, mountErr: errFake, wantMounter: []string{"Unmount"}, wantErr: true},
-		{kind: detect.DeviceUSB, event: detect.DevicePresent, wantMounter: []string{"Mount"}, wantClient: []string{"UpdateDB KEY"}},
+		{kind: detect.DeviceUSB, event: detect.DeviceAdded, fail: "StartUSBPlayback", wantMounter: []string{"Mount"}, wantClient: []string{"USBMounts", "StartUSBPlayback KEY"}, wantErr: true},
+		{kind: detect.DeviceUSB, event: detect.DeviceRemoved, wantMounter: []string{"Unmount"}, wantClient: []string{"USBMounts", "StopAndRemove KEY"}},
+		{kind: detect.DeviceUSB, event: detect.DeviceRemoved, mountErr: errFake, wantMounter: []string{"Unmount"}, wantClient: []string{"USBMounts"}, wantErr: true},
+		{kind: detect.DeviceUSB, event: detect.DevicePresent, wantMounter: []string{"Mount"}, wantClient: []string{"USBMounts", "UpdateDB KEY"}},
 		{kind: detect.DeviceUSB, event: detect.DevicePresent, mountErr: errFake, wantMounter: []string{"Mount"}, wantErr: true},
-		{kind: detect.DeviceUSB, event: detect.DevicePresent, fail: "UpdateDB", wantMounter: []string{"Mount"}, wantClient: []string{"UpdateDB KEY"}, wantErr: true},
+		{kind: detect.DeviceUSB, event: detect.DevicePresent, fail: "UpdateDB", wantMounter: []string{"Mount"}, wantClient: []string{"USBMounts", "UpdateDB KEY"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		name := fmt.Sprintf("%s_%s_mountErr=%v_fail=%s", tt.kind, tt.event, tt.mountErr != nil, tt.fail)
 		t.Run(name, func(t *testing.T) {
 			client := &fakeClient{fail: map[string]bool{tt.fail: true}}
 			mounter := &fakeMounter{relPath: "KEY", err: tt.mountErr}
-			p := newTestPlayer(client, mounter)
+			tu := newTestTuner(client, mounter)
 
-			err := callHandler(t, p, tt.kind, tt.event)
+			err := callHandler(t, tu, tt.kind, tt.event)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -199,6 +272,32 @@ func TestPlayerActions(t *testing.T) {
 			err := tt.action(newTestPlayer(client, &fakeMounter{}))
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !reflect.DeepEqual(client.calls, tt.want) {
+				t.Errorf("client calls = %v, want %v", client.calls, tt.want)
+			}
+		})
+	}
+}
+
+func TestPlayDiscResolvesCue(t *testing.T) {
+	tests := []struct {
+		name string
+		cuer cueResolver
+		want []string
+	}{
+		{"resolved", &fakeCuer{res: &cue.Result{CuePath: "/cache/x/playlist.cue"}}, []string{"StartDiscPlayback /dev/sr1 /cache/x/playlist.cue"}},
+		// Without a CUE sheet the tracks are played without metadata
+		{"resolve error", &fakeCuer{err: errFake}, []string{"StartDiscPlayback /dev/sr1"}},
+		{"no cuer", nil, []string{"StartDiscPlayback /dev/sr1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeClient{}
+			p := newTestPlayer(client, &fakeMounter{})
+			p.Cuer = tt.cuer
+			if err := p.PlayDisc("/dev/sr1"); err != nil {
+				t.Fatalf("PlayDisc() error = %v", err)
 			}
 			if !reflect.DeepEqual(client.calls, tt.want) {
 				t.Errorf("client calls = %v, want %v", client.calls, tt.want)

@@ -93,27 +93,28 @@ func (m *fakeMounter) Unmount(*udev.Device) (string, error) {
 }
 
 func newTestPlayer(client *fakeClient, mounter *fakeMounter) *Player {
-	p := &Player{ctx: context.Background(), Client: client, Mounter: mounter}
-	p.newDiscHandler()
-	p.newUSBHandler()
-	return p
+	return &Player{Client: client, Mounter: mounter}
+}
+
+func newTestTuner(client *fakeClient, mounter *fakeMounter) *Tuner {
+	return NewTuner(context.Background(), func() {}, newTestPlayer(client, mounter))
 }
 
 // callHandler runs the callback of the handler of kind for event.
-func callHandler(t *testing.T, p *Player, kind detect.DeviceKind, event detect.EventType) error {
+func callHandler(t *testing.T, tu *Tuner, kind detect.DeviceKind, event detect.EventType) error {
 	t.Helper()
 	dev := fakeDevice{kind}
-	for _, h := range p.handlers {
+	for _, h := range tu.handlers {
 		if !h.Handles(kind) {
 			continue
 		}
 		switch event {
 		case detect.DeviceAdded:
-			return h.OnAdd(p.ctx, dev)
+			return h.OnAdd(tu.ctx, dev)
 		case detect.DeviceRemoved:
-			return h.OnRemove(p.ctx, dev)
+			return h.OnRemove(tu.ctx, dev)
 		case detect.DevicePresent:
-			return h.OnPresent(p.ctx, dev)
+			return h.OnPresent(tu.ctx, dev)
 		}
 	}
 	t.Fatalf("no %s handler", kind)
@@ -150,9 +151,9 @@ func TestDeviceHandlers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client := &fakeClient{fail: map[string]bool{tt.fail: true}}
 			mounter := &fakeMounter{relPath: "KEY", err: tt.mountErr}
-			p := newTestPlayer(client, mounter)
+			tu := newTestTuner(client, mounter)
 
-			err := callHandler(t, p, tt.kind, tt.event)
+			err := callHandler(t, tu, tt.kind, tt.event)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}

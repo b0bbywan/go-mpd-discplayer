@@ -2,10 +2,12 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
+	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
 
 type mountResponse struct {
@@ -15,6 +17,7 @@ type mountResponse struct {
 
 type statusResponse struct {
 	Playback playbackResponse `json:"playback"`
+	Disc     *discResponse    `json:"disc"`
 	Mounts   []mountResponse  `json:"mounts"`
 }
 
@@ -40,10 +43,35 @@ type playbackResponse struct {
 	Duration *float64 `json:"duration"`
 }
 
+// discResponse is the disc in the drive, null standing for what is not known:
+// everything but the device while it is resolving, the metadata of a disc
+// unknown to the metadata sources.
+type discResponse struct {
+	ID     *string  `json:"id"`
+	Device string   `json:"device"`
+	Status string   `json:"status"`
+	Album  *string  `json:"album"`
+	Artist *string  `json:"artist"`
+	Date   *string  `json:"date"`
+	Genre  *string  `json:"genre"`
+	Tracks []string `json:"tracks"`
+}
+
+// errNoPlayback is the status or the mounts asked while MPD cannot be
+// reached: the state does not know them.
+var errNoPlayback = fmt.Errorf("%w: no connection to MPD", mpdplayer.ErrMPD)
+
 func (s *Server) registerPlayerRoutes(p Player) {
 	s.mux.HandleFunc(
 		"GET /player/status",
-		withJSON(p.Status, newStatusResponse),
+		func(w http.ResponseWriter, r *http.Request) {
+			st := p.State()
+			if st.Playback == nil {
+				writeError(w, errNoPlayback)
+				return
+			}
+			writeJSON(w, newStatusResponse(st))
+		},
 	)
 	s.mux.HandleFunc(
 		"POST /player/stop",
@@ -69,7 +97,14 @@ func (s *Server) registerPlayerRoutes(p Player) {
 
 	s.mux.HandleFunc(
 		"GET /player/mounts",
-		withJSON(p.Mounts, newMountsResponse),
+		func(w http.ResponseWriter, r *http.Request) {
+			st := p.State()
+			if st.Playback == nil {
+				writeError(w, errNoPlayback)
+				return
+			}
+			writeJSON(w, newMountsResponse(st.Mounts))
+		},
 	)
 	s.mux.HandleFunc(
 		"POST /player/mounts/{name}/play",
@@ -133,19 +168,6 @@ func withAction(fn func() error) http.HandlerFunc {
 	}
 }
 
-// withJSON wraps a player read into an http.HandlerFunc writing its result,
-// turned into a response by toResponse, as JSON.
-func withJSON[T, R any](fn func() (T, error), toResponse func(T) R) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		v, err := fn()
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		writeJSON(w, toResponse(v))
-	}
-}
-
 // newMountsResponse lists the mounts, as an empty list rather than null when
 // there is none.
 func newMountsResponse(mounts []mpdplayer.Mount) []mountResponse {
@@ -163,9 +185,17 @@ func withMount(fn func(name string) error) http.HandlerFunc {
 	}
 }
 
-func newStatusResponse(st mpdplayer.Status) statusResponse {
-	pb := st.Playback
-	res := playbackResponse{
+// newStatusResponse is the status object, from a state holding the playback.
+func newStatusResponse(st state.State) statusResponse {
+	return statusResponse{
+		Playback: newPlaybackResponse(*st.Playback),
+		Disc:     newDiscResponse(st.Disc),
+		Mounts:   newMountsResponse(st.Mounts),
+	}
+}
+
+func newPlaybackResponse(pb mpdplayer.Playback) playbackResponse {
+	return playbackResponse{
 		At:       pb.At.UTC().Format(atLayout),
 		State:    pb.State,
 		Source:   nonZero(pb.Source),
@@ -180,7 +210,22 @@ func newStatusResponse(st mpdplayer.Status) statusResponse {
 		Elapsed:  pb.Elapsed,
 		Duration: pb.Duration,
 	}
-	return statusResponse{Playback: res, Mounts: newMountsResponse(st.Mounts)}
+}
+
+func newDiscResponse(disc *state.Disc) *discResponse {
+	if disc == nil {
+		return nil
+	}
+	return &discResponse{
+		ID:     nonZero(disc.ID),
+		Device: disc.Device,
+		Status: string(disc.Status),
+		Album:  nonZero(disc.Album),
+		Artist: nonZero(disc.Artist),
+		Date:   nonZero(disc.Date),
+		Genre:  nonZero(disc.Genre),
+		Tracks: disc.Tracks,
+	}
 }
 
 // nonZero points to v, nil when v is the zero value.

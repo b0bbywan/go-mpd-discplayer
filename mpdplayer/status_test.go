@@ -3,6 +3,7 @@ package mpdplayer
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func ptr(f float64) *float64 { return &f }
@@ -40,10 +41,15 @@ func TestStatus(t *testing.T) {
 			f.mounts = []fakeMount{{usb.Name, usb.Storage}, {"NAS", "nfs://nas/music"}}
 			client := f.start(t)
 
+			before := time.Now()
 			got, err := client.Status()
 			if err != nil {
 				t.Fatal(err)
 			}
+			if got.Playback.At.Before(before) || got.Playback.At.After(time.Now()) {
+				t.Errorf("At = %v, want the time of the call", got.Playback.At)
+			}
+			got.Playback.At = time.Time{}
 			if !reflect.DeepEqual(got.Playback, tt.want) {
 				t.Errorf("Playback = %+v, want %+v", got.Playback, tt.want)
 			}
@@ -78,6 +84,25 @@ func TestPlayback(t *testing.T) {
 	for _, cmd := range f.sent() {
 		if cmd == "listmounts" {
 			t.Error("Playback() should not list the mounts")
+		}
+	}
+}
+
+func TestPlaybackStarting(t *testing.T) {
+	zero, moved := 0.0, 0.2
+	tests := []struct {
+		name string
+		pb   Playback
+		want bool
+	}{
+		{"disc spinning up", Playback{State: "play", Elapsed: &zero}, true},
+		{"started", Playback{State: "play", Elapsed: &moved}, false},
+		{"paused at the start", Playback{State: "pause", Elapsed: &zero}, false},
+		{"stopped", Playback{State: "stop"}, false},
+	}
+	for _, tt := range tests {
+		if got := tt.pb.Starting(); got != tt.want {
+			t.Errorf("%s: Starting() = %v, want %v", tt.name, got, tt.want)
 		}
 	}
 }

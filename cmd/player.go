@@ -41,6 +41,7 @@ type playerClient interface {
 	USBMounts() ([]mpdplayer.Mount, error)
 	Status() (mpdplayer.Status, error)
 	Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error)
+	Watch(ctx context.Context, w mpdplayer.Watch)
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()
@@ -350,6 +351,10 @@ func (p *Player) checkMount(name string) error {
 	}
 	return findMount(mounts, name)
 }
+
+// errMountsUnknown is a mount missing from the state while MPD cannot be
+// reached: it may be mounted all the same.
+var errMountsUnknown = fmt.Errorf("%w: mounts unknown, no connection to MPD", mpdplayer.ErrMPD)
 
 // findMount fails with mpdplayer.ErrUnknownMount unless name is in mounts.
 func findMount(mounts []mpdplayer.Mount, name string) error {

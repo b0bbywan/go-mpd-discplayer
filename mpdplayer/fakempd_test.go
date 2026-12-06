@@ -43,14 +43,19 @@ type fakeMPD struct {
 	// noStorage makes MPD run without storage, as a proxy database setup
 	// without music_directory does
 	noStorage bool
+	// refuseIdle makes idle fail, as MPD does without the read permission
+	refuseIdle bool
+	// changed sends a subsystem change to one connection waiting in idle
+	changed chan string
+	conns   map[net.Conn]bool
 }
 
 func newFakeMPD() *fakeMPD {
-	return &fakeMPD{current: -1}
+	return &fakeMPD{current: -1, changed: make(chan string), conns: map[net.Conn]bool{}}
 }
 
-// start serves f on a local TCP port and returns a client connected to it.
-func (f *fakeMPD) start(t *testing.T) *ReconnectingMPDClient {
+// addr starts serving f on a local TCP port and returns its address.
+func (f *fakeMPD) addr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -66,8 +71,22 @@ func (f *fakeMPD) start(t *testing.T) *ReconnectingMPDClient {
 			go f.serve(conn)
 		}
 	}()
+	return ln.Addr().String()
+}
 
-	conn, err := NewMPDConnection("tcp", ln.Addr().String(), time.Second, ".disc-cuer")
+// dropConns closes every open connection, as an MPD restart would.
+func (f *fakeMPD) dropConns() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for conn := range f.conns {
+		_ = conn.Close()
+	}
+}
+
+// start serves f on a local TCP port and returns a client connected to it.
+func (f *fakeMPD) start(t *testing.T) *ReconnectingMPDClient {
+	t.Helper()
+	conn, err := NewMPDConnection("tcp", f.addr(t), time.Second, ".disc-cuer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,22 +96,54 @@ func (f *fakeMPD) start(t *testing.T) *ReconnectingMPDClient {
 }
 
 func (f *fakeMPD) serve(conn net.Conn) {
-	defer func() { _ = conn.Close() }()
+	f.mu.Lock()
+	f.conns[conn] = true
+	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		delete(f.conns, conn)
+		f.mu.Unlock()
+		_ = conn.Close()
+	}()
 	if _, err := io.WriteString(conn, "OK MPD 0.24.0\n"); err != nil {
 		return
 	}
 
-	scanner := bufio.NewScanner(conn)
-	for scanner.Scan() {
-		line := scanner.Text()
+	// Lines are read apart, so that a noidle reaches a connection waiting in idle
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		scanner := bufio.NewScanner(conn)
+		for scanner.Scan() {
+			lines <- scanner.Text()
+		}
+	}()
+	for line := range lines {
 		if line == "close" {
 			return
 		}
-		reply := f.handle(line)
-		if reply == "" {
+		if line == "noidle" {
+			// Out of idle, MPD ignores noidle and sends no response
+			continue
+		}
+		res := f.handle(line)
+		if res == "" {
 			return
 		}
-		if _, err := io.WriteString(conn, reply); err != nil {
+		if name, _ := parseCommand(line); name == "idle" && !f.refuseIdle {
+			select {
+			case sub := <-f.changed:
+				res = "changed: " + sub + "\nOK\n"
+			case l, ok := <-lines:
+				if !ok {
+					return
+				}
+				if l != "noidle" {
+					res = "ACK [5@0] {} only noidle is allowed in idle\n"
+				}
+			}
+		}
+		if _, err := io.WriteString(conn, res); err != nil {
 			return
 		}
 	}
@@ -172,6 +223,11 @@ func (f *fakeMPD) handle(line string) string {
 			return "ACK [50@0] {update} No such directory\n"
 		}
 		return "updating_db: 1\nOK\n"
+	case "idle":
+		if f.refuseIdle {
+			return "ACK [4@0] {idle} you don't have permission for \"idle\"\n"
+		}
+		// answered by serve, once a change comes or the client sends noidle
 	case "listmounts":
 		if f.noStorage {
 			return "ACK [50@0] {listmounts} No database\n"

@@ -18,8 +18,14 @@ type statusResponse struct {
 	Mounts   []mountResponse  `json:"mounts"`
 }
 
+// atLayout is RFC 3339 with milliseconds, precise enough to move elapsed on.
+const atLayout = "2006-01-02T15:04:05.000Z07:00"
+
 // playbackResponse is the playback state, null standing for what is missing.
+// At is when it was read: while playing, a client moves elapsed on by the
+// time since.
 type playbackResponse struct {
+	At       string   `json:"at"`
 	State    string   `json:"state"`
 	Source   *string  `json:"source"`
 	Mount    *string  `json:"mount"`
@@ -160,6 +166,7 @@ func withMount(fn func(name string) error) http.HandlerFunc {
 func newStatusResponse(st mpdplayer.Status) statusResponse {
 	pb := st.Playback
 	res := playbackResponse{
+		At:       pb.At.UTC().Format(atLayout),
 		State:    pb.State,
 		Source:   nonZero(pb.Source),
 		Mount:    nonZero(pb.Mount),

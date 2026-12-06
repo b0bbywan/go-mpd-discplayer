@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fhs/gompd/v2/mpd"
 )
@@ -19,11 +20,12 @@ const (
 
 // Playback is the MPD playback state and the song it is on.
 type Playback struct {
-	State    string // play, pause or stop
-	Source   string // one of the Source constants, "" without a current song
-	Mount    string // name of the USB storage the song is on, for SourceMount
-	Title    string // tags of the current song, "" when missing
-	Artist   string // the album artist when the song has no artist, as with a disc CUE file
+	At       time.Time // when the state was read, the time Elapsed stands for
+	State    string    // play, pause or stop
+	Source   string    // one of the Source constants, "" without a current song
+	Mount    string    // name of the USB storage the song is on, for SourceMount
+	Title    string    // tags of the current song, "" when missing
+	Artist   string    // the album artist when the song has no artist, as with a disc CUE file
 	Album    string
 	Name     string   // stream name, sent by webradios
 	URL      string   // stream URL, for SourceStream
@@ -31,6 +33,13 @@ type Playback struct {
 	Length   int      // number of songs in the queue
 	Elapsed  *float64 // seconds played in the current song, nil without a current song
 	Duration *float64 // length of the current song in seconds, nil when unknown, for a stream
+}
+
+// Starting tells whether MPD plays the current song without having started it
+// yet: a disc spins up for several seconds. Elapsed stays 0 until then, so the
+// time since At is not time played.
+func (pb Playback) Starting() bool {
+	return pb.State == "play" && pb.Elapsed != nil && *pb.Elapsed == 0
 }
 
 // Status is the playback state and the USB storages mounted in MPD.
@@ -71,6 +80,7 @@ func (rc *ReconnectingMPDClient) Playback(mounts []Mount) (Playback, error) {
 }
 
 func (rc *ReconnectingMPDClient) readPlayback(client *mpd.Client, mounts []Mount) (Playback, error) {
+	at := time.Now()
 	status, err := client.Status()
 	if err != nil {
 		return Playback{}, fmt.Errorf("failed to get MPD status: %w", err)
@@ -79,12 +89,13 @@ func (rc *ReconnectingMPDClient) readPlayback(client *mpd.Client, mounts []Mount
 	if err != nil {
 		return Playback{}, fmt.Errorf("failed to get current song: %w", err)
 	}
-	return newPlayback(status, song, rc.DiscPrefixes(), mounts), nil
+	return newPlayback(at, status, song, rc.DiscPrefixes(), mounts), nil
 }
 
-func newPlayback(status, song mpd.Attrs, discPrefixes []string, mounts []Mount) Playback {
+func newPlayback(at time.Time, status, song mpd.Attrs, discPrefixes []string, mounts []Mount) Playback {
 	file := song["file"]
 	pb := Playback{
+		At:       at,
 		State:    status["state"],
 		Title:    song["Title"],
 		Artist:   cmp.Or(song["Artist"], song["AlbumArtist"]),

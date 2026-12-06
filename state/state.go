@@ -1,6 +1,5 @@
-// Package state holds what the tuner knows about its media: the disc in the
-// drive and the USB storages mounted in MPD. Playback is not part of it, MPD
-// keeps it.
+// Package state holds what the tuner knows: the disc in the drive, the USB
+// storages mounted in MPD and the playback MPD reports.
 package state
 
 import (
@@ -34,11 +33,13 @@ type Disc struct {
 	Cover  string   // path of the cover in the cache, "" without one
 }
 
-// State is a snapshot of the tuner media. The values it reaches (the disc,
-// the mounts) are never modified in place: writers replace them.
+// State is a snapshot of what the tuner knows. The values it reaches (the
+// disc, the mounts, the playback) are never modified in place: writers
+// replace them.
 type State struct {
-	Disc   *Disc // nil without an audio disc in the drive
-	Mounts []mpdplayer.Mount
+	Disc     *Disc // nil without an audio disc in the drive
+	Mounts   []mpdplayer.Mount
+	Playback *mpdplayer.Playback // nil while MPD cannot be reached
 }
 
 // Store holds the current State. Reads are lock-free; writes go one at a

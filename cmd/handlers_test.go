@@ -93,27 +93,28 @@ func (m *fakeMounter) Unmount(*udev.Device) (string, error) {
 }
 
 func newTestPlayer(client *fakeClient, mounter *fakeMounter) *Player {
-	p := &Player{ctx: context.Background(), Client: client, Mounter: mounter}
-	p.newDiscHandler()
-	p.newUSBHandler()
-	return p
+	return &Player{Client: client, Mounter: mounter}
+}
+
+func newTestTuner(client *fakeClient, mounter *fakeMounter) *Tuner {
+	return NewTuner(context.Background(), func() {}, newTestPlayer(client, mounter))
 }
 
 // callHandler runs the callback of the handler of kind for event.
-func callHandler(t *testing.T, p *Player, kind detect.DeviceKind, event detect.EventType) error {
+func callHandler(t *testing.T, tu *Tuner, kind detect.DeviceKind, event detect.EventType) error {
 	t.Helper()
 	dev := fakeDevice{kind}
-	for _, h := range p.handlers {
+	for _, h := range tu.handlers {
 		if !h.Handles(kind) {
 			continue
 		}
 		switch event {
 		case detect.DeviceAdded:
-			return h.OnAdd(p.ctx, dev)
+			return h.OnAdd(tu.ctx, dev)
 		case detect.DeviceRemoved:
-			return h.OnRemove(p.ctx, dev)
+			return h.OnRemove(tu.ctx, dev)
 		case detect.DevicePresent:
-			return h.OnPresent(p.ctx, dev)
+			return h.OnPresent(tu.ctx, dev)
 		}
 	}
 	t.Fatalf("no %s handler", kind)
@@ -150,9 +151,9 @@ func TestDeviceHandlers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client := &fakeClient{fail: map[string]bool{tt.fail: true}}
 			mounter := &fakeMounter{relPath: "KEY", err: tt.mountErr}
-			p := newTestPlayer(client, mounter)
+			tu := newTestTuner(client, mounter)
 
-			err := callHandler(t, p, tt.kind, tt.event)
+			err := callHandler(t, tu, tt.kind, tt.event)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -169,7 +170,7 @@ func TestDeviceHandlers(t *testing.T) {
 func TestPlayerActions(t *testing.T) {
 	notADrive := filepath.Join(t.TempDir(), "sr0")
 	run := func(a Action) func(p *Player) error {
-		return func(p *Player) error { return p.ExecuteAction(io.Discard, a) }
+		return func(p *Player) error { return p.ExecuteAction(context.Background(), io.Discard, a) }
 	}
 	tests := []struct {
 		name    string
@@ -177,7 +178,7 @@ func TestPlayerActions(t *testing.T) {
 		want    []string
 		wantErr bool
 	}{
-		{"PlayDisc", func(p *Player) error { return p.PlayDisc("/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
+		{"PlayDisc", func(p *Player) error { return p.PlayDisc(context.Background(), "/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
 		{"PlayURL", func(p *Player) error { return p.PlayURL("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}, false},
 		{"Stop", func(p *Player) error { return p.Stop() }, []string{"Stop"}, false},
 		{"StopDisc", func(p *Player) error { return p.StopDisc() }, []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
@@ -237,7 +238,7 @@ func TestPlayDiscResolvesCue(t *testing.T) {
 			client := &fakeClient{}
 			p := newTestPlayer(client, &fakeMounter{})
 			p.Cuer = tt.cuer
-			if err := p.PlayDisc("/dev/sr1"); err != nil {
+			if err := p.PlayDisc(context.Background(), "/dev/sr1"); err != nil {
 				t.Fatalf("PlayDisc() error = %v", err)
 			}
 			if !reflect.DeepEqual(client.calls, tt.want) {
@@ -252,9 +253,8 @@ func TestPlayerPlayDiscCanceled(t *testing.T) {
 	cancel()
 	client := &fakeClient{}
 	p := newTestPlayer(client, &fakeMounter{})
-	p.ctx = ctx
 	p.Cuer = &fakeCuer{err: context.Canceled}
-	if err := p.PlayDisc("/dev/sr1"); !errors.Is(err, context.Canceled) {
+	if err := p.PlayDisc(ctx, "/dev/sr1"); !errors.Is(err, context.Canceled) {
 		t.Errorf("PlayDisc() error = %v, want context.Canceled", err)
 	}
 	if len(client.calls) != 0 {
@@ -275,7 +275,7 @@ func TestPrintMounts(t *testing.T) {
 		{Name: "OTHER", Storage: "udisks://b"},
 	}}
 	var out strings.Builder
-	if err := newTestPlayer(client, &fakeMounter{}).ExecuteAction(&out, Action{Name: ActionMountList}); err != nil {
+	if err := newTestPlayer(client, &fakeMounter{}).ExecuteAction(context.Background(), &out, Action{Name: ActionMountList}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "MYUSB\tudisks://a\nOTHER\tudisks://b\n"; out.String() != want {
@@ -310,7 +310,7 @@ func TestPrintStatus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &fakeClient{playback: tt.playback, mounts: tt.mounts}
 			var out strings.Builder
-			if err := newTestPlayer(client, &fakeMounter{}).ExecuteAction(&out, Action{Name: ActionStatus}); err != nil {
+			if err := newTestPlayer(client, &fakeMounter{}).ExecuteAction(context.Background(), &out, Action{Name: ActionStatus}); err != nil {
 				t.Fatal(err)
 			}
 			if out.String() != tt.want {

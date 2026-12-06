@@ -37,7 +37,7 @@ func main() {
 	defer player.Close()
 
 	if opts.action.Name != "" {
-		if err := player.ExecuteAction(os.Stdout, opts.action); err != nil {
+		if err := player.ExecuteAction(ctx, os.Stdout, opts.action); err != nil {
 			log.Fatalf("%s: %v", actionFailures[opts.action.Name], err)
 		}
 		return
@@ -46,8 +46,10 @@ func main() {
 	go signalMonitor(ctx, cancel)
 
 	// Default behavior
-	player.Start()
-	apiDone := runAPI(ctx, player)
+	tuner := cmd.NewTuner(ctx, cancel, player)
+	defer tuner.Close()
+	tuner.Start()
+	apiDone := runAPI(ctx, tuner)
 
 	<-ctx.Done()
 	<-apiDone
@@ -55,7 +57,7 @@ func main() {
 
 // runAPI serves the web API until ctx is done, when it is enabled. The
 // returned channel is closed once the server has shut down.
-func runAPI(ctx context.Context, player *cmd.Player) <-chan struct{} {
+func runAPI(ctx context.Context, tuner *cmd.Tuner) <-chan struct{} {
 	done := make(chan struct{})
 	cfg := cmd.APIConfig()
 	if cfg == nil {
@@ -64,7 +66,7 @@ func runAPI(ctx context.Context, player *cmd.Player) <-chan struct{} {
 	}
 	go func() {
 		defer close(done)
-		if err := api.NewServer(*cfg, player).Run(ctx); err != nil {
+		if err := api.NewServer(*cfg, tuner).Run(ctx); err != nil {
 			log.Printf("Web API disabled: %v", err)
 		}
 	}()

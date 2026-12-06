@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -33,10 +34,10 @@ type Action struct {
 }
 
 // ExecuteAction runs a CLI action, writing its output, if any, to out.
-func (player *Player) ExecuteAction(out io.Writer, action Action) error {
+func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action Action) error {
 	switch action.Name {
 	case ActionDiscPlay:
-		return player.PlayDisc(action.Device)
+		return player.PlayDisc(ctx, action.Device)
 	case ActionDiscStop:
 		return player.StopDisc()
 	case ActionDiscClear:

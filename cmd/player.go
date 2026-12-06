@@ -40,6 +40,7 @@ type playerClient interface {
 	DiscPrefixes() []string
 	USBMounts() ([]mpdplayer.Mount, error)
 	Status() (mpdplayer.Status, error)
+	Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error)
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()
@@ -254,12 +255,26 @@ func (p *Player) Status() (mpdplayer.Status, error) {
 	return status, nil
 }
 
+// playback reads the playback state, the songs of mounts coming from a USB
+// storage.
+func (p *Player) playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error) {
+	pb, err := p.Client.Playback(mounts)
+	if err != nil {
+		return mpdplayer.Playback{}, fmt.Errorf("error reading status: %w", err)
+	}
+	return pb, nil
+}
+
 // PlayMount replaces the queue with the files of the USB storage mounted as
 // name and starts playback.
 func (p *Player) PlayMount(name string) error {
 	if err := p.checkMount(name); err != nil {
 		return err
 	}
+	return p.playMount(name)
+}
+
+func (p *Player) playMount(name string) error {
 	if err := p.Client.StartUSBPlayback(name); err != nil {
 		return fmt.Errorf("error playing %s: %w", name, err)
 	}
@@ -272,6 +287,10 @@ func (p *Player) StopMount(name string) error {
 	if err := p.checkMount(name); err != nil {
 		return err
 	}
+	return p.stopMount(name)
+}
+
+func (p *Player) stopMount(name string) error {
 	if err := p.Client.StopIfPlaying(mpdplayer.MountPrefix(name)); err != nil {
 		return fmt.Errorf("error stopping %s playback: %w", name, err)
 	}
@@ -299,6 +318,10 @@ func (p *Player) EjectMount(name string) error {
 	if err := p.checkMount(name); err != nil {
 		return err
 	}
+	return p.ejectMount(name)
+}
+
+func (p *Player) ejectMount(name string) error {
 	// Clear first so MPD is not left reading a storage that is going away
 	if err := p.clearMount(name); err != nil {
 		log.Printf("warning: %v", err)
@@ -310,12 +333,17 @@ func (p *Player) EjectMount(name string) error {
 }
 
 // checkMount fails with mpdplayer.ErrUnknownMount unless name is a USB
-// storage mounted in MPD.
+// storage mounted in MPD, asking MPD.
 func (p *Player) checkMount(name string) error {
 	mounts, err := p.Mounts()
 	if err != nil {
 		return err
 	}
+	return findMount(mounts, name)
+}
+
+// findMount fails with mpdplayer.ErrUnknownMount unless name is in mounts.
+func findMount(mounts []mpdplayer.Mount, name string) error {
 	if !slices.ContainsFunc(mounts, func(m mpdplayer.Mount) bool { return m.Name == name }) {
 		return fmt.Errorf("%s: %w", name, mpdplayer.ErrUnknownMount)
 	}

@@ -54,6 +54,34 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestPlayback(t *testing.T) {
+	f := newFakeMPD()
+	f.queue, f.current = []string{"MYUSB/a.flac"}, 0
+	f.mounts = []fakeMount{{"MYUSB", "udisks://by-uuid-AAAA"}}
+	client := f.start(t)
+
+	// The mounts given tell the source, MPD is not asked for its own
+	got, err := client.Playback(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source != SourceLibrary {
+		t.Errorf("Source without mounts = %q, want %q", got.Source, SourceLibrary)
+	}
+	got, err = client.Playback([]Mount{{Name: "MYUSB"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source != SourceMount || got.Mount != "MYUSB" {
+		t.Errorf("Source, Mount = %q, %q, want %q, %q", got.Source, got.Mount, SourceMount, "MYUSB")
+	}
+	for _, cmd := range f.sent() {
+		if cmd == "listmounts" {
+			t.Error("Playback() should not list the mounts")
+		}
+	}
+}
+
 func TestSongSource(t *testing.T) {
 	mounts := []Mount{{Name: "MYUSB"}}
 	tests := []struct {

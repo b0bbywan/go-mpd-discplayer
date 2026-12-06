@@ -43,22 +43,43 @@ type Status struct {
 func (rc *ReconnectingMPDClient) Status() (Status, error) {
 	var st Status
 	err := rc.execute(func(client *mpd.Client) error {
-		status, err := client.Status()
-		if err != nil {
-			return fmt.Errorf("failed to get MPD status: %w", err)
-		}
-		song, err := client.CurrentSong()
-		if err != nil {
-			return fmt.Errorf("failed to get current song: %w", err)
-		}
 		mounts, err := usbMounts(client)
 		if err != nil {
 			return err
 		}
-		st = Status{Playback: newPlayback(status, song, rc.DiscPrefixes(), mounts), Mounts: mounts}
+		pb, err := rc.readPlayback(client, mounts)
+		if err != nil {
+			return err
+		}
+		st = Status{Playback: pb, Mounts: mounts}
 		return nil
 	})
 	return st, err
+}
+
+// Playback reads the playback state and the current song, without asking
+// MPD for its mounts: mounts are the USB storages mounted in MPD, telling the
+// songs played from them.
+func (rc *ReconnectingMPDClient) Playback(mounts []Mount) (Playback, error) {
+	var pb Playback
+	err := rc.execute(func(client *mpd.Client) error {
+		var err error
+		pb, err = rc.readPlayback(client, mounts)
+		return err
+	})
+	return pb, err
+}
+
+func (rc *ReconnectingMPDClient) readPlayback(client *mpd.Client, mounts []Mount) (Playback, error) {
+	status, err := client.Status()
+	if err != nil {
+		return Playback{}, fmt.Errorf("failed to get MPD status: %w", err)
+	}
+	song, err := client.CurrentSong()
+	if err != nil {
+		return Playback{}, fmt.Errorf("failed to get current song: %w", err)
+	}
+	return newPlayback(status, song, rc.DiscPrefixes(), mounts), nil
 }
 
 func newPlayback(status, song mpd.Attrs, discPrefixes []string, mounts []Mount) Playback {

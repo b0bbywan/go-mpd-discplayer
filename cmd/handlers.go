@@ -96,6 +96,7 @@ func (t *Tuner) newUSBHandler() {
 			if err != nil {
 				return err
 			}
+			t.refreshMounts()
 			if err = t.player.Client.StartUSBPlayback(relPath); err != nil {
 				return fmt.Errorf("[%s] Error starting %s:%s USB playback: %w", detect.DeviceUSB, dev.Path(), relPath, err)
 			}
@@ -104,6 +105,7 @@ func (t *Tuner) newUSBHandler() {
 		// processRemove
 		func(ctx context.Context, dev detect.Device) error {
 			relPath, err := t.player.Mounter.Unmount(dev.Udev())
+			t.refreshMounts()
 			if err != nil {
 				return fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
 			}
@@ -118,6 +120,7 @@ func (t *Tuner) newUSBHandler() {
 			if err != nil {
 				return err
 			}
+			t.refreshMounts()
 			if err = t.player.Client.UpdateDB(relPath); err != nil {
 				return fmt.Errorf("[%s] Error updating database for %s:%s: %w", detect.DeviceUSB, dev.Path(), relPath, err)
 			}

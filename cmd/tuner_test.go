@@ -11,6 +11,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
+	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
 
 func TestDispatch(t *testing.T) {
@@ -107,36 +108,80 @@ func TestTunerClose(t *testing.T) {
 	}
 }
 
-// Until the Tuner keeps a state, each of its actions is the Player one.
 func TestTunerActions(t *testing.T) {
 	notADrive := filepath.Join(t.TempDir(), "sr0")
-	actions := map[string]func(api.Player) error{
-		"PlayDisc":   func(p api.Player) error { return p.PlayDisc("/dev/sr1") },
-		"StopDisc":   func(p api.Player) error { return p.StopDisc() },
-		"ClearDisc":  func(p api.Player) error { return p.ClearDisc() },
-		"EjectDisc":  func(p api.Player) error { return p.EjectDisc(notADrive) },
-		"Mounts":     func(p api.Player) error { _, err := p.Mounts(); return err },
-		"PlayMount":  func(p api.Player) error { return p.PlayMount("MYUSB") },
-		"StopMount":  func(p api.Player) error { return p.StopMount("MYUSB") },
-		"ClearMount": func(p api.Player) error { return p.ClearMount("MYUSB") },
-		"EjectMount": func(p api.Player) error { return p.EjectMount("MYUSB") },
-		"PlayURL":    func(p api.Player) error { return p.PlayURL("http://radio/stream") },
-		"Stop":       func(p api.Player) error { return p.Stop() },
-		"Status":     func(p api.Player) error { _, err := p.Status(); return err },
+	tests := []struct {
+		name    string
+		action  func(api.Player) error
+		want    []string
+		wantErr bool
+	}{
+		{"PlayDisc", func(p api.Player) error { return p.PlayDisc("/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
+		{"StopDisc", func(p api.Player) error { return p.StopDisc() }, []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
+		{"ClearDisc", func(p api.Player) error { return p.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
+		{"EjectDisc", func(p api.Player) error { return p.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}, true},
+		{"PlayURL", func(p api.Player) error { return p.PlayURL("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}, false},
+		{"Stop", func(p api.Player) error { return p.Stop() }, []string{"Stop"}, false},
+		// The mounts come from the state, MPD is not asked for them
+		{"Mounts", func(p api.Player) error { _, err := p.Mounts(); return err }, nil, false},
+		{"Status", func(p api.Player) error { _, err := p.Status(); return err }, []string{"Playback MYUSB"}, false},
+		{"PlayMount", func(p api.Player) error { return p.PlayMount("MYUSB") }, []string{"StartUSBPlayback MYUSB"}, false},
+		{"StopMount", func(p api.Player) error { return p.StopMount("MYUSB") }, []string{"StopIfPlaying MYUSB/"}, false},
+		{"ClearMount", func(p api.Player) error { return p.ClearMount("MYUSB") }, []string{"StopAndRemove MYUSB/"}, false},
+		// The state is refreshed once the mount is gone
+		{"EjectMount", func(p api.Player) error { return p.EjectMount("MYUSB") }, []string{"StopAndRemove MYUSB/", "Unmount MYUSB", "USBMounts"}, false},
+		{"PlayMount unknown", func(p api.Player) error { return p.PlayMount("NAS") }, nil, true},
+		{"EjectMount unknown", func(p api.Player) error { return p.EjectMount("MYUSB2") }, nil, true},
 	}
-	mounts := []mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}}
-	for name, action := range actions {
-		t.Run(name, func(t *testing.T) {
-			viaPlayer := &fakeClient{mounts: mounts}
-			viaTuner := &fakeClient{mounts: mounts}
-			wantErr := action(newTestPlayer(viaPlayer, &fakeMounter{}))
-			err := action(newTestTuner(viaTuner, &fakeMounter{}))
-			if (err != nil) != (wantErr != nil) {
-				t.Errorf("error = %v, Player error = %v", err, wantErr)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeClient{}
+			tu := newTestTuner(client, &fakeMounter{})
+			tu.store.Update(func(st state.State) state.State {
+				st.Mounts = []mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}}
+				return st
+			})
+			err := tt.action(tu)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if !reflect.DeepEqual(viaTuner.calls, viaPlayer.calls) {
-				t.Errorf("client calls = %v, Player calls = %v", viaTuner.calls, viaPlayer.calls)
+			if !reflect.DeepEqual(client.calls, tt.want) {
+				t.Errorf("client calls = %v, want %v", client.calls, tt.want)
 			}
 		})
+	}
+}
+
+func TestTunerUnknownMountError(t *testing.T) {
+	tu := newTestTuner(&fakeClient{}, &fakeMounter{})
+	if err := tu.StopMount("MYUSB"); !errors.Is(err, mpdplayer.ErrUnknownMount) {
+		t.Errorf("StopMount() = %v, want ErrUnknownMount", err)
+	}
+}
+
+func TestRefreshMounts(t *testing.T) {
+	usb := []mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}}
+	client := &fakeClient{mounts: usb}
+	tu := newTestTuner(client, &fakeMounter{relPath: "MYUSB"})
+
+	if err := callHandler(t, tu, detect.DeviceUSB, detect.DeviceAdded); err != nil {
+		t.Fatal(err)
+	}
+	if got := tu.State().Mounts; !reflect.DeepEqual(got, usb) {
+		t.Errorf("state mounts = %v, want %v", got, usb)
+	}
+
+	// MPD unreachable: the state keeps the previous list
+	client.mounts = nil
+	client.fail = map[string]bool{"USBMounts": true}
+	tu.refreshMounts()
+	if got := tu.State().Mounts; !reflect.DeepEqual(got, usb) {
+		t.Errorf("state mounts after a failed refresh = %v, want %v", got, usb)
+	}
+
+	client.fail = nil
+	tu.refreshMounts()
+	if got := tu.State().Mounts; got != nil {
+		t.Errorf("state mounts after unmount = %v, want none", got)
 	}
 }

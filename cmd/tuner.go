@@ -308,6 +308,10 @@ func (t *Tuner) cancelDiscPlay() {
 	}
 }
 
+func (t *Tuner) DiscCover(id string) (string, error) {
+	return t.player.DiscCover(id)
+}
+
 // PlayDisc plays the disc in drive, the drive holding an audio disc when
 // empty, keeping it in the state. The end of the API request does not cancel
 // it, only a later action, the removal of the disc or the end of the tuner

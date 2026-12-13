@@ -87,7 +87,6 @@ deb-all: build-all
 	$(call build_deb,amd64,amd64)
 	$(call build_deb,arm64,arm64)
 	$(call build_deb,armv6,armhf)
-	$(call build_deb,armv7,armv7hf)
 	@echo "Deb packages in $(DIST_DIR)/"
 	@ls -lh $(DIST_DIR)/*.deb
 
@@ -103,10 +102,6 @@ deb-arm64:
 .PHONY: deb-armv6
 deb-armv6:
 	$(call build_deb,armv6,armhf)
-
-.PHONY: deb-armv7
-deb-armv7:
-	$(call build_deb,armv7,armv7hf)
 
 # Arch Linux (x86_64) and Arch Linux ARM (aarch64) packages, from the same
 # binaries as the .debs, which must already be in dist/
@@ -146,7 +141,6 @@ help:
 	@echo "  make deb-amd64      - Build .deb for amd64  (binary must exist in dist/)"
 	@echo "  make deb-arm64      - Build .deb for arm64  (binary must exist in dist/)"
 	@echo "  make deb-armv6      - Build .deb for armv6  (binary must exist in dist/) → armhf"
-	@echo "  make deb-armv7      - Build .deb for armv7  (binary must exist in dist/) → armv7hf"
 	@echo "  make arch-amd64     - Build Arch package for x86_64  (binary must exist in dist/)"
 	@echo "  make arch-arm64     - Build Arch package for aarch64 (binary must exist in dist/)"
 	@echo "  make release        - Build all binaries + create tar.gz archives"

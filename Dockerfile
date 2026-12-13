@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     libc6-dev \
     libdiscid-dev \
-    libgudev-1.0-dev \
+    libudev-dev \
     libasound2-dev \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*

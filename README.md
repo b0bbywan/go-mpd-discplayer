@@ -53,11 +53,8 @@ sudo apt install mpd-discplayer
 Download the binary for your architecture from the [releases page](https://github.com/b0bbywan/go-mpd-discplayer/releases) and install the required runtime libraries:
 
 ```bash
-# Debian Bookworm
-sudo apt install libcdparanoia0 libdiscid0 libgudev-1.0-0
-
-# Debian Trixie / Raspberry Pi OS (latest)
-sudo apt install libcdio-paranoia2t64 libdiscid0 libgudev-1.0-0
+# Debian / Raspberry Pi OS (mpd brings libcdio-paranoia for CD playback)
+sudo apt install libdiscid0 libudev1
 ```
 
 ### Build from source
@@ -68,10 +65,10 @@ Install the dev libraries first:
 
 ```bash
 # Debian
-sudo apt install gcc libdiscid-dev libgudev-1.0-dev libasound2-dev pkg-config
+sudo apt install gcc libdiscid-dev libudev-dev libasound2-dev pkg-config
 
 # Fedora
-sudo dnf install gcc libdiscid-devel libgudev-devel alsa-lib-devel pkgconf
+sudo dnf install gcc libdiscid-devel systemd-devel alsa-lib-devel pkgconf
 ```
 
 Then:

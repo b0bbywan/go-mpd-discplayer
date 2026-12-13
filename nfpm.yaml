@@ -11,7 +11,7 @@ depends:
   - mpd
   - libcdio-paranoia2t64
   - libdiscid0
-  - libgudev-1.0-0
+  - libudev1
 
 contents:
   - src: dist/mpd-discplayer

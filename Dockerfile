@@ -3,11 +3,12 @@
 ARG GO_VERSION=1.24.0
 
 # ── Builder base images ────────────────────────────────────────────────────────
-# amd64: Trixie (native build)
-# arm64/arm: RaspiOS (Trixie-based, runs natively via QEMU — no cross-compiler needed for CGO)
-FROM debian:trixie-slim       AS base-amd64
-FROM vascoguita/raspios:arm64 AS base-arm64
-FROM vascoguita/raspios:armhf AS base-arm
+# From b0bbywan/odio-ci images/pins.env (v1.3.0). ARM runs natively under QEMU,
+# so CGO needs no cross-compiler. 32-bit ARM uses a Raspberry Pi OS rootfs:
+# Debian has no armv6 hard-float port.
+FROM debian:trixie-slim AS base-amd64
+FROM debian:trixie-slim AS base-arm64
+FROM vascoguita/raspios:armhf-trixie-2026-10-06@sha256:ed54fb40af4933b19225c3aff46efb588df7184fde55df76ba76e896d994a353 AS base-arm
 
 # ── Builder ───────────────────────────────────────────────────────────────────
 ARG TARGETARCH
@@ -30,7 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Go for the running architecture.
-# For ARM targets, Docker runs the raspios image natively via QEMU binfmt_misc —
+# For ARM targets, Docker runs the image natively via QEMU binfmt_misc —
 # uname -m returns the actual target arch, so no cross-compiler is needed.
 RUN set -eux; \
     GOARCH=$(case "$(uname -m)" in \

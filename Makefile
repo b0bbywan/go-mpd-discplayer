@@ -6,7 +6,7 @@ ARCH_VERSION := $(shell echo '$(VERSION)' | sed -E 's/^v//; s/-([0-9]+)-g([0-9a-
 BINARY_NAME := mpd-discplayer
 DIST_DIR := dist
 
-ARCHS := amd64 arm64 armv6 armv7
+ARCHS := amd64 arm64 armv6
 
 .PHONY: all
 all: build-all
@@ -61,8 +61,7 @@ endef
 build-all: setup
 	$(call build_arch,amd64,linux/amd64,amd64)
 	$(call build_arch,arm64,linux/arm64,arm64 (RPi 3/4/5 64-bit))
-	$(call build_arch,armv6,linux/arm/v6,armv6 (RPi 1/Zero))
-	$(call build_arch,armv7,linux/arm/v7,armv7 (RPi 2/3 32-bit))
+	$(call build_arch,armv6,linux/arm/v6,armv6 (every 32-bit Pi))
 	@echo "Build complete! Binaries in $(DIST_DIR)/"
 	@ls -lh $(DIST_DIR)/
 
@@ -76,11 +75,7 @@ build-arm64: setup
 
 .PHONY: build-armv6
 build-armv6: setup
-	$(call build_arch,armv6,linux/arm/v6,armv6 (RPi 1/Zero))
-
-.PHONY: build-armv7
-build-armv7: setup
-	$(call build_arch,armv7,linux/arm/v7,armv7 (RPi 2/3 32-bit))
+	$(call build_arch,armv6,linux/arm/v6,armv6 (every 32-bit Pi))
 
 .PHONY: deb-all
 deb-all: build-all
@@ -132,11 +127,10 @@ test-local:
 .PHONY: help
 help:
 	@echo "Available targets:"
-	@echo "  make build-all      - Build for all architectures (amd64, arm64, armv6, armv7)"
+	@echo "  make build-all      - Build for all architectures (amd64, arm64, armv6)"
 	@echo "  make build-amd64    - Build for amd64 only"
 	@echo "  make build-arm64    - Build for arm64 only (RPi 3/4/5 64-bit)"
-	@echo "  make build-armv6    - Build for armv6 only (RPi 1/Zero)"
-	@echo "  make build-armv7    - Build for armv7 only (RPi 2/3 32-bit)"
+	@echo "  make build-armv6    - Build for armv6 only (every 32-bit Pi)"
 	@echo "  make deb-all        - Build all binaries then .deb packages for all architectures"
 	@echo "  make deb-amd64      - Build .deb for amd64  (binary must exist in dist/)"
 	@echo "  make deb-arm64      - Build .deb for arm64  (binary must exist in dist/)"

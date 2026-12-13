@@ -89,13 +89,12 @@ git clone https://github.com/b0bbywan/go-mpd-discplayer.git
 cd go-mpd-discplayer
 make setup
 
-# Build for all architectures (amd64, arm64, armv6, armv7)
+# Build for all architectures (amd64, arm64, armv6)
 make build-all
 
 # Or for a specific architecture
 make build-arm64
-make build-armv6   # Raspberry Pi 1 / Zero
-make build-armv7   # Raspberry Pi 2 / 3 (32-bit)
+make build-armv6   # every 32-bit Raspberry Pi, from the Pi 1 / Zero
 
 # Build .deb packages (requires nfpm, binaries must exist in dist/)
 make deb-all       # build-all + deb for all architectures

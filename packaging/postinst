@@ -17,5 +17,3 @@ echo "  systemctl --user start mpd-discplayer.service"
 echo ""
 echo "To check status:"
 echo "  systemctl --user status mpd-discplayer.service"
-
-#DEBHELPER#

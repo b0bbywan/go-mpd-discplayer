@@ -107,11 +107,15 @@ func TestTunerClose(t *testing.T) {
 	}
 }
 
-// apiPlayer is the Player with the PlayDisc of the API.
+// apiPlayer is the Player with the PlayDisc and the PlayMount of the API.
 type apiPlayer struct{ *Player }
 
 func (p apiPlayer) PlayDisc(drive string) error {
 	return p.Player.PlayDisc(context.Background(), drive)
+}
+
+func (p apiPlayer) PlayMount(name string) error {
+	return p.Player.PlayMount(context.Background(), name)
 }
 
 // Until the Tuner keeps a state, each of its actions is the Player one.

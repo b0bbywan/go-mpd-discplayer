@@ -92,11 +92,11 @@ func (t *Tuner) newUSBHandler() {
 		detect.DeviceUSB,
 		// processAdd
 		func(ctx context.Context, dev detect.Device) error {
-			relPath, err := t.mountUSB(dev)
+			relPath, err := t.mountUSB(ctx, dev)
 			if err != nil {
 				return err
 			}
-			if err = t.player.Client.StartUSBPlayback(relPath); err != nil {
+			if err = t.player.Client.StartUSBPlayback(ctx, relPath); err != nil {
 				return fmt.Errorf("[%s] Error starting %s:%s USB playback: %w", detect.DeviceUSB, dev.Path(), relPath, err)
 			}
 			return nil
@@ -114,7 +114,7 @@ func (t *Tuner) newUSBHandler() {
 		},
 		// processPresent: mount and refresh the library, without touching the queue
 		func(ctx context.Context, dev detect.Device) error {
-			relPath, err := t.mountUSB(dev)
+			relPath, err := t.mountUSB(ctx, dev)
 			if err != nil {
 				return err
 			}
@@ -130,8 +130,8 @@ func (t *Tuner) newUSBHandler() {
 }
 
 // mountUSB exposes dev to MPD and returns its path in the library.
-func (t *Tuner) mountUSB(dev detect.Device) (string, error) {
-	relPath, err := t.player.Mounter.Mount(dev.Udev())
+func (t *Tuner) mountUSB(ctx context.Context, dev detect.Device) (string, error) {
+	relPath, err := t.player.Mounter.Mount(ctx, dev.Udev())
 	if err != nil {
 		return "", fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
 	}

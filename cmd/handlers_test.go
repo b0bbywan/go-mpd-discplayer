@@ -44,9 +44,11 @@ func (c *fakeClient) record(name, arg string) error {
 func (c *fakeClient) StartDiscPlayback(device, cuePath string) error {
 	return c.record("StartDiscPlayback", strings.TrimSpace(device+" "+cuePath))
 }
-func (c *fakeClient) StartUSBPlayback(label string) error { return c.record("StartUSBPlayback", label) }
-func (c *fakeClient) StartPlayback(uri string) error      { return c.record("StartPlayback", uri) }
-func (c *fakeClient) Stop() error                         { return c.record("Stop", "") }
+func (c *fakeClient) StartUSBPlayback(_ context.Context, label string) error {
+	return c.record("StartUSBPlayback", label)
+}
+func (c *fakeClient) StartPlayback(uri string) error { return c.record("StartPlayback", uri) }
+func (c *fakeClient) Stop() error                    { return c.record("Stop", "") }
 func (c *fakeClient) StopIfPlaying(prefixes ...string) error {
 	return c.record("StopIfPlaying", strings.Join(prefixes, " "))
 }
@@ -82,7 +84,7 @@ type fakeMounter struct {
 	calls   []string
 }
 
-func (m *fakeMounter) Mount(*udev.Device) (string, error) {
+func (m *fakeMounter) Mount(context.Context, *udev.Device) (string, error) {
 	m.calls = append(m.calls, "Mount")
 	return m.relPath, m.err
 }
@@ -185,12 +187,12 @@ func TestPlayerActions(t *testing.T) {
 		{"ClearDisc", func(p *Player) error { return p.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
 		// Playback is stopped before ejecting, even when the eject fails
 		{"EjectDisc", func(p *Player) error { return p.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}, true},
-		{"PlayMount", func(p *Player) error { return p.PlayMount("MYUSB") }, []string{"USBMounts", "StartUSBPlayback MYUSB"}, false},
+		{"PlayMount", func(p *Player) error { return p.PlayMount(context.Background(), "MYUSB") }, []string{"USBMounts", "StartUSBPlayback MYUSB"}, false},
 		{"StopMount", func(p *Player) error { return p.StopMount("MYUSB") }, []string{"USBMounts", "StopIfPlaying MYUSB/"}, false},
 		{"ClearMount", func(p *Player) error { return p.ClearMount("MYUSB") }, []string{"USBMounts", "StopAndRemove MYUSB/"}, false},
 		{"EjectMount", func(p *Player) error { return p.EjectMount("MYUSB") }, []string{"USBMounts", "StopAndRemove MYUSB/", "Unmount MYUSB"}, false},
 		// An unknown mount is rejected before touching the player
-		{"PlayMount unknown", func(p *Player) error { return p.PlayMount("NAS") }, []string{"USBMounts"}, true},
+		{"PlayMount unknown", func(p *Player) error { return p.PlayMount(context.Background(), "NAS") }, []string{"USBMounts"}, true},
 		{"ClearMount unknown", func(p *Player) error { return p.ClearMount("NAS") }, []string{"USBMounts"}, true},
 		{"EjectMount unknown", func(p *Player) error { return p.EjectMount("MYUSB2") }, []string{"USBMounts"}, true},
 		{"ExecuteAction disc play", run(Action{Name: ActionDiscPlay, Device: "/dev/sr1"}), []string{"StartDiscPlayback /dev/sr1"}, false},

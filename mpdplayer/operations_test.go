@@ -1,6 +1,7 @@
 package mpdplayer
 
 import (
+	"context"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -78,7 +79,7 @@ func TestStartUSBPlayback(t *testing.T) {
 	f := newFakeMPD()
 	client := f.start(t)
 
-	if err := client.StartUSBPlayback("MYUSB"); err != nil {
+	if err := client.StartUSBPlayback(context.Background(), "MYUSB"); err != nil {
 		t.Fatal(err)
 	}
 	assertCommands(t, f, "clear", "update MYUSB", "status", "add MYUSB", "play")
@@ -89,7 +90,7 @@ func TestStartUSBPlaybackWaitsForUpdate(t *testing.T) {
 	f.updating = 2
 	client := f.start(t)
 
-	if err := client.StartUSBPlayback("MYUSB"); err != nil {
+	if err := client.StartUSBPlayback(context.Background(), "MYUSB"); err != nil {
 		t.Fatal(err)
 	}
 	// The files are added once the update is over

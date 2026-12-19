@@ -32,7 +32,7 @@ var AppVersion = "dev"
 // playerClient is the part of the MPD client the player drives.
 type playerClient interface {
 	StartDiscPlayback(device, cuePath string) error
-	StartUSBPlayback(label string) error
+	StartUSBPlayback(ctx context.Context, label string) error
 	StartPlayback(uri string) error
 	Stop() error
 	StopIfPlaying(prefixes ...string) error
@@ -52,7 +52,7 @@ type cueResolver interface {
 
 // deviceMounter exposes USB devices to MPD.
 type deviceMounter interface {
-	Mount(device *udev.Device) (string, error)
+	Mount(ctx context.Context, device *udev.Device) (string, error)
 	Unmount(device *udev.Device) (string, error)
 }
 
@@ -265,11 +265,11 @@ func (p *Player) Status() (mpdplayer.Status, error) {
 
 // PlayMount replaces the queue with the files of the USB storage mounted as
 // name and starts playback.
-func (p *Player) PlayMount(name string) error {
+func (p *Player) PlayMount(ctx context.Context, name string) error {
 	if err := p.checkMount(name); err != nil {
 		return err
 	}
-	if err := p.Client.StartUSBPlayback(name); err != nil {
+	if err := p.Client.StartUSBPlayback(ctx, name); err != nil {
 		return fmt.Errorf("error playing %s: %w", name, err)
 	}
 	return nil

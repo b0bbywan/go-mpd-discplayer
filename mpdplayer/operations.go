@@ -26,11 +26,12 @@ const (
 type PlaybackAction func(client *mpd.Client, device string) error
 
 // StartDiscPlayback replaces the queue with the disc in device and starts
-// playback. The tracks come from the CUE sheet at cuePath, or straight from the
-// drive, without metadata, when cuePath is empty or cannot be loaded.
+// playback. The tracks come from the CUE sheet at cuePath in the cache, or
+// straight from the drive, without metadata, when cuePath is empty or cannot be
+// loaded.
 func (rc *ReconnectingMPDClient) StartDiscPlayback(device, cuePath string) error {
 	return rc.startPlayback(func(client *mpd.Client, device string) error {
-		return loadDisc(client, device, cuePath)
+		return loadDisc(client, device, rc.CueURIs(cuePath))
 	}, device)
 }
 
@@ -87,16 +88,44 @@ func (rc *ReconnectingMPDClient) DiscPrefixes() []string {
 	return discPrefixes(rc.mpcConfig.CueFolder)
 }
 
-// discPrefixes takes cueFolder as the CUE cache path is built, joined to the
-// MPD library with filepath.Join, which cleans it and keeps an absolute
-// path inside the library.
 func discPrefixes(cueFolder string) []string {
-	folder := strings.TrimPrefix(path.Clean(cueFolder), "/")
+	folder, ok := libraryFolder(cueFolder)
 	// The library root would give an empty prefix, matching every file
-	if folder == "" || folder == "." || folder == ".." || strings.HasPrefix(folder, "../") {
+	if !ok || folder == "." {
 		return []string{CDDAPathPrefix}
 	}
 	return []string{CDDAPathPrefix, folder + "/"}
+}
+
+// CueURIs are the paths MPD may load the cached CUE sheet at cuePath from, in
+// the order to try them, none when cuePath is empty. The path in the library
+// comes first: MPD refuses an absolute path over TCP. The absolute one, for a
+// cache out of the library, also covers an MPDLibraryFolder that is not the
+// one of MPD.
+func (rc *ReconnectingMPDClient) CueURIs(cuePath string) []string {
+	return cueURIs(rc.mpcConfig.CueFolder, cuePath)
+}
+
+func cueURIs(cueFolder, cuePath string) []string {
+	if cuePath == "" {
+		return nil
+	}
+	folder, ok := libraryFolder(cueFolder)
+	if !ok {
+		return []string{cuePath}
+	}
+	// The cache holds each sheet in a directory named after the disc id
+	dir, file := path.Split(cuePath)
+	return []string{path.Join(folder, path.Base(dir), file), cuePath}
+}
+
+// libraryFolder returns the path of cueFolder in the MPD library, "." for its
+// root, and false when it is out of it. cueFolder is taken as the CUE cache
+// path is built, joined to the library with filepath.Join, which cleans it and
+// keeps an absolute path inside the library.
+func libraryFolder(cueFolder string) (string, bool) {
+	folder := path.Clean(strings.TrimPrefix(path.Clean(cueFolder), "/"))
+	return folder, folder != ".." && !strings.HasPrefix(folder, "../")
 }
 
 // StopIfPlaying stops playback when the current song path starts with one
@@ -270,16 +299,17 @@ func (rc *ReconnectingMPDClient) GetConfig() (string, error) {
 	return musicDirectory, nil
 }
 
-// loadDisc loads the CUE sheet at cuePath, falling back to the CDDA tracks of
-// device when there is none or it cannot be loaded.
-func loadDisc(client *mpd.Client, device, cuePath string) error {
-	if cuePath != "" {
-		err := loadCue(client, cuePath)
+// loadDisc loads the CUE sheet from the first of cueURIs that works, falling
+// back to the CDDA tracks of device when there is none.
+func loadDisc(client *mpd.Client, device string, cueURIs []string) error {
+	for _, uri := range cueURIs {
+		err := loadCue(client, uri)
 		if err == nil {
 			return nil
 		}
-		log.Printf("info: No valid CUE file, trying to load CDDA tracks: %v", err)
+		log.Printf("info: %v", err)
 	}
+	log.Printf("info: No valid CUE file, trying to load CDDA tracks")
 	if err := loadCDDATracks(client, device); err != nil {
 		return fmt.Errorf("failed to load CD, no valid CUE file and unable to load CDDA tracks: %w", err)
 	}
@@ -305,10 +335,10 @@ func loadCDDATracks(client *mpd.Client, device string) error {
 	return addTracks(client, trackCount)
 }
 
-func loadCue(client *mpd.Client, cuePath string) error {
-	log.Printf("info: Loading playlist from %s\n", cuePath)
-	if err := client.PlaylistLoad(cuePath, -1, -1); err != nil {
-		return fmt.Errorf("failed to load CUE playlist: %w", err)
+func loadCue(client *mpd.Client, uri string) error {
+	log.Printf("info: Loading playlist from %s\n", uri)
+	if err := client.PlaylistLoad(uri, -1, -1); err != nil {
+		return fmt.Errorf("failed to load CUE playlist %s: %w", uri, err)
 	}
 	return nil
 }

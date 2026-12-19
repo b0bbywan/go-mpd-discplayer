@@ -15,6 +15,7 @@ import (
 
 	"github.com/b0bbywan/go-disc-cuer/config"
 	"github.com/b0bbywan/go-disc-cuer/cue"
+	"github.com/b0bbywan/go-disc-cuer/types"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
@@ -42,6 +43,7 @@ type playerClient interface {
 	Status() (mpdplayer.Status, error)
 	Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error)
 	Watch(ctx context.Context, w mpdplayer.Watch)
+	QueuedDisc() (mpdplayer.QueuedDisc, error)
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()
@@ -50,6 +52,11 @@ type playerClient interface {
 // cueResolver writes the CUE sheet of a disc and reads its metadata.
 type cueResolver interface {
 	Resolve(ctx context.Context, opts cue.Options) (*cue.Result, error)
+	// Cached reads the metadata of the cached sheet of the disc id, without
+	// reading the drive.
+	Cached(id string) (*types.DiscInfo, error)
+	// CuePath is the path of the cached sheet of the disc id.
+	CuePath(id string) string
 }
 
 // deviceMounter exposes USB devices to MPD.
@@ -125,7 +132,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	if cuerConfig, err := config.NewConfig(AppName, AppVersion, cuerCacheLocation); err != nil {
 		log.Printf("Failed to create Cuer Config: %v", err)
 	} else {
-		cuer = cue.New(cuerConfig)
+		cuer = cueCache{Generator: cue.New(cuerConfig), location: cuerConfig.GetCacheLocation()}
 	}
 
 	mountConfig := mounts.NewMountConfig(
@@ -175,42 +182,63 @@ func (p *Player) Close() {
 // PlayDisc replaces the queue with the disc in drive and starts playback.
 // An empty drive stands for the drive holding an audio disc.
 func (p *Player) PlayDisc(ctx context.Context, drive string) error {
-	if drive == "" {
-		var err error
-		if drive, err = detect.FindAudioDisc(); err != nil {
-			return err
-		}
+	drive, err := audioDiscDrive(drive)
+	if err != nil {
+		return err
 	}
+	p.setDiscSpeed(drive)
+	res, err := p.resolveDisc(ctx, drive)
+	if err != nil {
+		return err
+	}
+	return p.startDisc(drive, res)
+}
+
+// audioDiscDrive is drive, or the drive holding an audio disc when empty.
+func audioDiscDrive(drive string) (string, error) {
+	if drive != "" {
+		return drive, nil
+	}
+	return detect.FindAudioDisc()
+}
+
+func (p *Player) setDiscSpeed(drive string) {
 	if err := hwcontrol.SetDiscSpeed(drive, p.discSpeed); err != nil {
 		log.Printf("warning: failed to set disc speed on %s: %v", drive, err)
 	}
-	cuePath, err := p.resolveCue(ctx, drive)
-	if err != nil {
-		return err
+}
+
+// resolveDisc resolves the CUE sheet of the disc in drive, reading its TOC.
+// It returns nil when the disc cannot be resolved, the disc then playing
+// without metadata. It fails only when ctx has ended: the disc may be a known
+// one.
+func (p *Player) resolveDisc(ctx context.Context, drive string) (*cue.Result, error) {
+	if p.Cuer == nil {
+		return nil, nil
+	}
+	res, err := p.Cuer.Resolve(ctx, cue.Options{Device: drive})
+	if err == nil {
+		return res, nil
+	}
+	// ctx tells, not err: an HTTP timeout matches context.DeadlineExceeded too
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, fmt.Errorf("resolving the disc in %s: %w", drive, ctxErr)
+	}
+	log.Printf("warning: failed to resolve the CUE sheet of %s: %v", drive, err)
+	return nil, nil
+}
+
+// startDisc replaces the queue with the disc in drive and starts playback,
+// from the CUE sheet of res when there is one.
+func (p *Player) startDisc(drive string, res *cue.Result) error {
+	cuePath := ""
+	if res != nil {
+		cuePath = res.CuePath
 	}
 	if err := p.Client.StartDiscPlayback(drive, cuePath); err != nil {
 		return fmt.Errorf("error adding tracks: %w", err)
 	}
 	return nil
-}
-
-// resolveCue returns the path of the CUE sheet of the disc in drive, "" when
-// it cannot be resolved, the disc then playing without metadata. It fails
-// only when ctx has ended: the disc may be a known one.
-func (p *Player) resolveCue(ctx context.Context, drive string) (string, error) {
-	if p.Cuer == nil {
-		return "", nil
-	}
-	res, err := p.Cuer.Resolve(ctx, cue.Options{Device: drive})
-	if err == nil {
-		return res.CuePath, nil
-	}
-	// ctx tells, not err: an HTTP timeout matches context.DeadlineExceeded too
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return "", fmt.Errorf("resolving the disc in %s: %w", drive, ctxErr)
-	}
-	log.Printf("warning: failed to resolve the CUE sheet of %s: %v", drive, err)
-	return "", nil
 }
 
 // PlayURL replaces the queue with url, a webradio for instance, and starts playback.

@@ -23,6 +23,7 @@ type Tuner struct {
 	player   *Player
 	handlers []Handler
 	store    state.Store
+	discFile state.DiscFile // "" without a runtime directory, a restart then reads the TOC again
 
 	// refreshMu makes the reads of MPD into the state go one at a time, so
 	// they are stored in the order they were read. Unlike the store lock, it
@@ -38,7 +39,11 @@ var _ api.Player = (*Tuner)(nil)
 // NewTuner returns the Tuner driving player until ctx is done. cancel ends it
 // when the device detection fails.
 func NewTuner(ctx context.Context, cancel context.CancelFunc, player *Player) *Tuner {
-	t := &Tuner{ctx: ctx, cancel: cancel, player: player}
+	discFile, err := state.RuntimeDiscFile(AppName)
+	if err != nil {
+		log.Printf("warning: the disc is not kept across restarts: %v", err)
+	}
+	t := &Tuner{ctx: ctx, cancel: cancel, player: player, discFile: discFile}
 	t.newDiscHandler()
 	t.newUSBHandler()
 	return t
@@ -202,21 +207,32 @@ func (t *Tuner) checkMount(name string) error {
 }
 
 // The actions of the web API, done by the Player. The mounts are read from
-// the state. The end of the API request does not cancel PlayDisc nor PlayMount,
-// only the end of the tuner does.
+// the state.
 
-func (t *Tuner) PlayDisc(drive string) error  { return t.player.PlayDisc(t.ctx, drive) }
 func (t *Tuner) StopDisc() error              { return t.player.StopDisc() }
 func (t *Tuner) ClearDisc() error             { return t.player.ClearDisc() }
 func (t *Tuner) EjectDisc(drive string) error { return t.player.EjectDisc(drive) }
 func (t *Tuner) PlayURL(url string) error     { return t.player.PlayURL(url) }
 func (t *Tuner) Stop() error                  { return t.player.Stop() }
 
+// PlayDisc plays the disc in drive, the drive holding an audio disc when
+// empty, keeping it in the state. The end of the API request does not cancel
+// it, only the end of the tuner does.
+func (t *Tuner) PlayDisc(drive string) error {
+	drive, err := audioDiscDrive(drive)
+	if err != nil {
+		return err
+	}
+	return t.playDisc(t.ctx, drive)
+}
+
 // Mounts lists the USB storages of the state.
 func (t *Tuner) Mounts() ([]mpdplayer.Mount, error) {
 	return t.State().Mounts, nil
 }
 
+// PlayMount plays the USB storage mounted as name. Like PlayDisc, only the end
+// of the tuner cancels it.
 func (t *Tuner) PlayMount(name string) error {
 	if err := t.checkMount(name); err != nil {
 		return err

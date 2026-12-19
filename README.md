@@ -350,7 +350,7 @@ For USB stick support, the content of the stick must be made available in MPD da
 - **MountConfig**:
 	- `mpd`
 	- `symlink`
-- **MPDLibraryFolder**: path to MPD music_directory *(self discovered when using MPD unix socket)*
+- **MPDLibraryFolder**: path to MPD music_directory *(self discovered when using MPD unix socket)*. Over TCP it has to be the one of MPD, which then loads the disc CUE files from its library only: otherwise discs play without metadata
 - **MPDUSBSubfolder**: path inside `MPDLibraryFolder` to store symlinks to usb original mountpoints. Only with `MountConfig: "symlink"`, not used with `MountConfig: "mpd"`
 
 #### Schedule Option

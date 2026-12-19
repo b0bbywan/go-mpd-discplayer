@@ -30,6 +30,11 @@ type fakeMPD struct {
 	playlists map[string][]string
 	// updating is the number of status calls that still report a database update
 	updating int
+	// failUpdate makes the database update fail
+	failUpdate bool
+	// restartOnStatus makes the next status call close the connection and end
+	// the database update, as a restart of MPD does
+	restartOnStatus bool
 	// tags, elapsed and duration describe the current song
 	tags              map[string]string
 	elapsed, duration string
@@ -81,7 +86,11 @@ func (f *fakeMPD) serve(conn net.Conn) {
 		if line == "close" {
 			return
 		}
-		if _, err := io.WriteString(conn, f.handle(line)); err != nil {
+		reply := f.handle(line)
+		if reply == "" {
+			return
+		}
+		if _, err := io.WriteString(conn, reply); err != nil {
 			return
 		}
 	}
@@ -133,6 +142,10 @@ func (f *fakeMPD) handle(line string) string {
 		}
 		f.queue = append(f.queue[:start:start], f.queue[end:]...)
 	case "status":
+		if f.restartOnStatus {
+			f.restartOnStatus, f.updating = false, 0
+			return ""
+		}
 		if f.updating > 0 {
 			f.updating--
 			return fmt.Sprintf("playlistlength: %d\nupdating_db: 1\nOK\n", len(f.queue))
@@ -150,6 +163,9 @@ func (f *fakeMPD) handle(line string) string {
 		}
 		return b.String() + "OK\n"
 	case "update":
+		if f.failUpdate {
+			return "ACK [50@0] {update} No such directory\n"
+		}
 		return "updating_db: 1\nOK\n"
 	case "listmounts":
 		if f.noStorage {

@@ -3,6 +3,7 @@ package mpdplayer
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func ptr(f float64) *float64 { return &f }
@@ -40,10 +41,15 @@ func TestStatus(t *testing.T) {
 			f.mounts = []fakeMount{{usb.Name, usb.Storage}, {"NAS", "nfs://nas/music"}}
 			client := f.start(t)
 
+			before := time.Now()
 			got, err := client.Status()
 			if err != nil {
 				t.Fatal(err)
 			}
+			if got.Playback.At.Before(before) || got.Playback.At.After(time.Now()) {
+				t.Errorf("At = %v, want the time of the call", got.Playback.At)
+			}
+			got.Playback.At = time.Time{}
 			if !reflect.DeepEqual(got.Playback, tt.want) {
 				t.Errorf("Playback = %+v, want %+v", got.Playback, tt.want)
 			}
@@ -51,6 +57,34 @@ func TestStatus(t *testing.T) {
 				t.Errorf("Mounts = %v, want [%v]", got.Mounts, usb)
 			}
 		})
+	}
+}
+
+func TestPlayback(t *testing.T) {
+	f := newFakeMPD()
+	f.queue, f.current = []string{"MYUSB/a.flac"}, 0
+	f.mounts = []fakeMount{{"MYUSB", "udisks://by-uuid-AAAA"}}
+	client := f.start(t)
+
+	// The mounts given tell the source, MPD is not asked for its own
+	got, err := client.Playback(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source != SourceLibrary {
+		t.Errorf("Source without mounts = %q, want %q", got.Source, SourceLibrary)
+	}
+	got, err = client.Playback([]Mount{{Name: "MYUSB"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source != SourceMount || got.Mount != "MYUSB" {
+		t.Errorf("Source, Mount = %q, %q, want %q, %q", got.Source, got.Mount, SourceMount, "MYUSB")
+	}
+	for _, cmd := range f.sent() {
+		if cmd == "listmounts" {
+			t.Error("Playback() should not list the mounts")
+		}
 	}
 }
 

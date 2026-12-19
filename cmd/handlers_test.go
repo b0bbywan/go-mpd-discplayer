@@ -12,6 +12,8 @@ import (
 
 	"github.com/jochenvg/go-udev"
 
+	"github.com/b0bbywan/go-disc-cuer/cue"
+
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 )
@@ -39,12 +41,14 @@ func (c *fakeClient) record(name, arg string) error {
 	return nil
 }
 
-func (c *fakeClient) StartDiscPlayback(device string) error {
-	return c.record("StartDiscPlayback", device)
+func (c *fakeClient) StartDiscPlayback(device, cuePath string) error {
+	return c.record("StartDiscPlayback", strings.TrimSpace(device+" "+cuePath))
 }
-func (c *fakeClient) StartUSBPlayback(label string) error { return c.record("StartUSBPlayback", label) }
-func (c *fakeClient) StartPlayback(uri string) error      { return c.record("StartPlayback", uri) }
-func (c *fakeClient) Stop() error                         { return c.record("Stop", "") }
+func (c *fakeClient) StartUSBPlayback(_ context.Context, label string) error {
+	return c.record("StartUSBPlayback", label)
+}
+func (c *fakeClient) StartPlayback(uri string) error { return c.record("StartPlayback", uri) }
+func (c *fakeClient) Stop() error                    { return c.record("Stop", "") }
 func (c *fakeClient) StopIfPlaying(prefixes ...string) error {
 	return c.record("StopIfPlaying", strings.Join(prefixes, " "))
 }
@@ -64,13 +68,23 @@ func (c *fakeClient) Status() (mpdplayer.Status, error) {
 	return mpdplayer.Status{Playback: c.playback, Mounts: c.mounts}, c.record("Status", "")
 }
 
+// fakeCuer resolves every disc to res, or fails with err.
+type fakeCuer struct {
+	res *cue.Result
+	err error
+}
+
+func (c *fakeCuer) Resolve(context.Context, cue.Options) (*cue.Result, error) {
+	return c.res, c.err
+}
+
 type fakeMounter struct {
 	relPath string
 	err     error
 	calls   []string
 }
 
-func (m *fakeMounter) Mount(*udev.Device) (string, error) {
+func (m *fakeMounter) Mount(context.Context, *udev.Device) (string, error) {
 	m.calls = append(m.calls, "Mount")
 	return m.relPath, m.err
 }
@@ -81,27 +95,28 @@ func (m *fakeMounter) Unmount(*udev.Device) (string, error) {
 }
 
 func newTestPlayer(client *fakeClient, mounter *fakeMounter) *Player {
-	p := &Player{ctx: context.Background(), Client: client, Mounter: mounter}
-	p.newDiscHandler()
-	p.newUSBHandler()
-	return p
+	return &Player{Client: client, Mounter: mounter}
+}
+
+func newTestTuner(client *fakeClient, mounter *fakeMounter) *Tuner {
+	return NewTuner(context.Background(), func() {}, newTestPlayer(client, mounter))
 }
 
 // callHandler runs the callback of the handler of kind for event.
-func callHandler(t *testing.T, p *Player, kind detect.DeviceKind, event detect.EventType) error {
+func callHandler(t *testing.T, tu *Tuner, kind detect.DeviceKind, event detect.EventType) error {
 	t.Helper()
 	dev := fakeDevice{kind}
-	for _, h := range p.handlers {
+	for _, h := range tu.handlers {
 		if !h.Handles(kind) {
 			continue
 		}
 		switch event {
 		case detect.DeviceAdded:
-			return h.OnAdd(p.ctx, dev)
+			return h.OnAdd(tu.ctx, dev)
 		case detect.DeviceRemoved:
-			return h.OnRemove(p.ctx, dev)
+			return h.OnRemove(tu.ctx, dev)
 		case detect.DevicePresent:
-			return h.OnPresent(p.ctx, dev)
+			return h.OnPresent(tu.ctx, dev)
 		}
 	}
 	t.Fatalf("no %s handler", kind)
@@ -138,9 +153,9 @@ func TestDeviceHandlers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client := &fakeClient{fail: map[string]bool{tt.fail: true}}
 			mounter := &fakeMounter{relPath: "KEY", err: tt.mountErr}
-			p := newTestPlayer(client, mounter)
+			tu := newTestTuner(client, mounter)
 
-			err := callHandler(t, p, tt.kind, tt.event)
+			err := callHandler(t, tu, tt.kind, tt.event)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -157,7 +172,7 @@ func TestDeviceHandlers(t *testing.T) {
 func TestPlayerActions(t *testing.T) {
 	notADrive := filepath.Join(t.TempDir(), "sr0")
 	run := func(a Action) func(p *Player) error {
-		return func(p *Player) error { return p.ExecuteAction(io.Discard, a) }
+		return func(p *Player) error { return p.ExecuteAction(context.Background(), io.Discard, a) }
 	}
 	tests := []struct {
 		name    string
@@ -165,19 +180,19 @@ func TestPlayerActions(t *testing.T) {
 		want    []string
 		wantErr bool
 	}{
-		{"PlayDisc", func(p *Player) error { return p.PlayDisc("/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
+		{"PlayDisc", func(p *Player) error { return p.PlayDisc(context.Background(), "/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
 		{"PlayURL", func(p *Player) error { return p.PlayURL("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}, false},
 		{"Stop", func(p *Player) error { return p.Stop() }, []string{"Stop"}, false},
 		{"StopDisc", func(p *Player) error { return p.StopDisc() }, []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
 		{"ClearDisc", func(p *Player) error { return p.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
 		// Playback is stopped before ejecting, even when the eject fails
 		{"EjectDisc", func(p *Player) error { return p.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}, true},
-		{"PlayMount", func(p *Player) error { return p.PlayMount("MYUSB") }, []string{"USBMounts", "StartUSBPlayback MYUSB"}, false},
+		{"PlayMount", func(p *Player) error { return p.PlayMount(context.Background(), "MYUSB") }, []string{"USBMounts", "StartUSBPlayback MYUSB"}, false},
 		{"StopMount", func(p *Player) error { return p.StopMount("MYUSB") }, []string{"USBMounts", "StopIfPlaying MYUSB/"}, false},
 		{"ClearMount", func(p *Player) error { return p.ClearMount("MYUSB") }, []string{"USBMounts", "StopAndRemove MYUSB/"}, false},
 		{"EjectMount", func(p *Player) error { return p.EjectMount("MYUSB") }, []string{"USBMounts", "StopAndRemove MYUSB/", "Unmount MYUSB"}, false},
 		// An unknown mount is rejected before touching the player
-		{"PlayMount unknown", func(p *Player) error { return p.PlayMount("NAS") }, []string{"USBMounts"}, true},
+		{"PlayMount unknown", func(p *Player) error { return p.PlayMount(context.Background(), "NAS") }, []string{"USBMounts"}, true},
 		{"ClearMount unknown", func(p *Player) error { return p.ClearMount("NAS") }, []string{"USBMounts"}, true},
 		{"EjectMount unknown", func(p *Player) error { return p.EjectMount("MYUSB2") }, []string{"USBMounts"}, true},
 		{"ExecuteAction disc play", run(Action{Name: ActionDiscPlay, Device: "/dev/sr1"}), []string{"StartDiscPlayback /dev/sr1"}, false},
@@ -207,6 +222,48 @@ func TestPlayerActions(t *testing.T) {
 	}
 }
 
+func TestPlayDiscResolvesCue(t *testing.T) {
+	tests := []struct {
+		name string
+		cuer cueResolver
+		want []string
+	}{
+		{"resolved", &fakeCuer{res: &cue.Result{CuePath: "/cache/x/playlist.cue"}}, []string{"StartDiscPlayback /dev/sr1 /cache/x/playlist.cue"}},
+		// Without a CUE sheet the tracks are played without metadata
+		{"resolve error", &fakeCuer{err: errFake}, []string{"StartDiscPlayback /dev/sr1"}},
+		// An HTTP timeout is not the end of the context
+		{"resolve timeout", &fakeCuer{err: context.DeadlineExceeded}, []string{"StartDiscPlayback /dev/sr1"}},
+		{"no cuer", nil, []string{"StartDiscPlayback /dev/sr1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeClient{}
+			p := newTestPlayer(client, &fakeMounter{})
+			p.Cuer = tt.cuer
+			if err := p.PlayDisc(context.Background(), "/dev/sr1"); err != nil {
+				t.Fatalf("PlayDisc() error = %v", err)
+			}
+			if !reflect.DeepEqual(client.calls, tt.want) {
+				t.Errorf("client calls = %v, want %v", client.calls, tt.want)
+			}
+		})
+	}
+}
+
+func TestPlayerPlayDiscCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	client := &fakeClient{}
+	p := newTestPlayer(client, &fakeMounter{})
+	p.Cuer = &fakeCuer{err: context.Canceled}
+	if err := p.PlayDisc(ctx, "/dev/sr1"); !errors.Is(err, context.Canceled) {
+		t.Errorf("PlayDisc() error = %v, want context.Canceled", err)
+	}
+	if len(client.calls) != 0 {
+		t.Errorf("client calls = %v, want none", client.calls)
+	}
+}
+
 func TestUnknownMountError(t *testing.T) {
 	p := newTestPlayer(&fakeClient{}, &fakeMounter{})
 	if err := p.StopMount("MYUSB"); !errors.Is(err, mpdplayer.ErrUnknownMount) {
@@ -220,7 +277,7 @@ func TestPrintMounts(t *testing.T) {
 		{Name: "OTHER", Storage: "udisks://b"},
 	}}
 	var out strings.Builder
-	if err := newTestPlayer(client, &fakeMounter{}).ExecuteAction(&out, Action{Name: ActionMountList}); err != nil {
+	if err := newTestPlayer(client, &fakeMounter{}).ExecuteAction(context.Background(), &out, Action{Name: ActionMountList}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "MYUSB\tudisks://a\nOTHER\tudisks://b\n"; out.String() != want {
@@ -255,7 +312,7 @@ func TestPrintStatus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &fakeClient{playback: tt.playback, mounts: tt.mounts}
 			var out strings.Builder
-			if err := newTestPlayer(client, &fakeMounter{}).ExecuteAction(&out, Action{Name: ActionStatus}); err != nil {
+			if err := newTestPlayer(client, &fakeMounter{}).ExecuteAction(context.Background(), &out, Action{Name: ActionStatus}); err != nil {
 				t.Fatal(err)
 			}
 			if out.String() != tt.want {

@@ -1,6 +1,7 @@
 package mounts
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -32,25 +33,25 @@ func newMpdFinder(client *mpdplayer.ReconnectingMPDClient, mpdLibraryFolder stri
 	}, nil
 }
 
-func (m *mpdFinder) validate(device *udev.Device, mountpoint, target string) (string, error) {
-	return m.mount(device, mountpoint, target)
+func (m *mpdFinder) validate(ctx context.Context, device *udev.Device, mountpoint, target string) (string, error) {
+	return m.mount(ctx, device, mountpoint, target)
 }
 
 func (m *mpdFinder) clear(device *udev.Device, mountpoint string) (string, error) {
 	return m.unmount(device)
 }
 
-func (m *mpdFinder) mount(device *udev.Device, mountpoint, target string) (string, error) {
+func (m *mpdFinder) mount(ctx context.Context, device *udev.Device, mountpoint, target string) (string, error) {
 	identifiers := neighborIdentifiers(device)
 	label := deviceLabel(device)
-	if err := m.mountWithRetry(identifiers, label); err != nil {
+	if err := m.mountWithRetry(ctx, identifiers, label); err != nil {
 		return "", fmt.Errorf("failed to mount %s -> %s: %w", device.Devnode(), label, err)
 	}
 	return filepath.Join(m.mpdLibraryFolder, label), nil
 }
 
-func (m *mpdFinder) mountWithRetry(identifiers []string, label string) error {
-	return retry.Until(2*RetryTimeout, RetryInterval, func() error {
+func (m *mpdFinder) mountWithRetry(ctx context.Context, identifiers []string, label string) error {
+	return retry.Until(ctx, 2*RetryTimeout, RetryInterval, func() error {
 		err := m.client.Mount(identifiers, label)
 		if err != nil {
 			log.Printf("Polling for neighbor matching %v...", identifiers)

@@ -1,6 +1,7 @@
 package mounts
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"log"
@@ -27,7 +28,7 @@ func newSymlinkFinder(mpdLibraryFolder, mpdUSBFolder string) *SymlinkFinder {
 	return s
 }
 
-func (s *SymlinkFinder) validate(device *udev.Device, mountpoint, target string) (string, error) {
+func (s *SymlinkFinder) validate(_ context.Context, device *udev.Device, mountpoint, target string) (string, error) {
 	// Reuse the symlink kept from a previous run
 	if path, err := s.symlinkCache.GetCache(device.Devnode()); err == nil && checkSymlink(mountpoint, path) == nil {
 		return path, nil

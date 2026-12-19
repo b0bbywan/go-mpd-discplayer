@@ -1,6 +1,7 @@
 package mpdplayer
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -30,8 +31,10 @@ func (rc *ReconnectingMPDClient) StartDiscPlayback(device, cuePath string) error
 	}, device)
 }
 
-func (rc *ReconnectingMPDClient) StartUSBPlayback(device string) error {
-	return rc.startPlayback(addUSBToQueue, device)
+func (rc *ReconnectingMPDClient) StartUSBPlayback(ctx context.Context, device string) error {
+	return rc.startPlayback(func(client *mpd.Client, device string) error {
+		return addUSBToQueue(ctx, client, device)
+	}, device)
 }
 
 func (rc *ReconnectingMPDClient) StartPlayback(uri string) error {
@@ -305,8 +308,8 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 }
 
 // addUSBToQueue adds the specified label to the playlist.
-func addUSBToQueue(client *mpd.Client, label string) error {
-	if err := UpdateDBAndWait(client, label); err != nil {
+func addUSBToQueue(ctx context.Context, client *mpd.Client, label string) error {
+	if err := UpdateDBAndWait(ctx, client, label); err != nil {
 		return fmt.Errorf("database update failed: %w", err)
 	}
 	log.Printf("Adding %s files to queue...", label)
@@ -346,11 +349,11 @@ func deleteFromPlaylist(client *mpd.Client, prefixes []string) error {
 	return nil
 }
 
-func UpdateDBAndWait(client *mpd.Client, label string) error {
+func UpdateDBAndWait(ctx context.Context, client *mpd.Client, label string) error {
 	if _, err := client.Update(label); err != nil {
 		return fmt.Errorf("failed to update database: %w", err)
 	}
-	if err := retry.Until(30*time.Second, 500*time.Millisecond, func() error {
+	if err := retry.Until(ctx, 30*time.Second, 500*time.Millisecond, func() error {
 		if DbUpdating(client) {
 			return errors.New("database did not finish update within timeout")
 		}

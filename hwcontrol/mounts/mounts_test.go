@@ -1,6 +1,8 @@
 package mounts
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,7 +111,7 @@ func TestFindMountPointWithRetry(t *testing.T) {
 	}); err != nil || device == "" {
 		t.Skip("no device in /proc/mounts")
 	}
-	got, err := m.findMountPointWithRetry(device, 50*time.Millisecond, 10*time.Millisecond)
+	got, err := m.findMountPointWithRetry(context.Background(), device, 50*time.Millisecond, 10*time.Millisecond)
 	if err != nil || got != mountPoint {
 		t.Errorf("findMountPointWithRetry(%q) = %q, %v, want %q", device, got, err, mountPoint)
 	}
@@ -118,11 +120,17 @@ func TestFindMountPointWithRetry(t *testing.T) {
 	}
 
 	start := time.Now()
-	if _, err := m.findMountPointWithRetry("/dev/does-not-exist", 50*time.Millisecond, 10*time.Millisecond); err == nil {
+	if _, err := m.findMountPointWithRetry(context.Background(), "/dev/does-not-exist", 50*time.Millisecond, 10*time.Millisecond); err == nil {
 		t.Error("unknown device should time out")
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Errorf("timeout took %s", elapsed)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := m.findMountPointWithRetry(ctx, "/dev/does-not-exist", time.Minute, time.Minute); !errors.Is(err, context.Canceled) {
+		t.Errorf("error once ctx has ended = %v, want context.Canceled", err)
 	}
 }
 
@@ -149,13 +157,13 @@ func TestSymlinkFinderReusesValidSymlink(t *testing.T) {
 	s := newSymlinkFinder(library, ".udisks")
 
 	target := filepath.Join(library, ".udisks", "KEY")
-	first, err := s.validate(dev, mountpoint, target)
+	first, err := s.validate(context.Background(), dev, mountpoint, target)
 	if err != nil || first != target {
 		t.Fatalf("first validate() = %q, %v, want %q", first, err, target)
 	}
 
 	// A second mount of the same device must not create another symlink
-	again, err := s.validate(dev, mountpoint, target+"-other")
+	again, err := s.validate(context.Background(), dev, mountpoint, target+"-other")
 	if err != nil || again != target {
 		t.Errorf("second validate() = %q, %v, want %q", again, err, target)
 	}

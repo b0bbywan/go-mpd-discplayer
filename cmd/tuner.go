@@ -110,14 +110,14 @@ func (t *Tuner) dispatch(ev detect.DeviceEvent) {
 }
 
 // The actions of the web API, done by the Player. The end of the API request
-// does not cancel PlayDisc, only the end of the tuner does.
+// does not cancel PlayDisc nor PlayMount, only the end of the tuner does.
 
 func (t *Tuner) PlayDisc(drive string) error        { return t.player.PlayDisc(t.ctx, drive) }
 func (t *Tuner) StopDisc() error                    { return t.player.StopDisc() }
 func (t *Tuner) ClearDisc() error                   { return t.player.ClearDisc() }
 func (t *Tuner) EjectDisc(drive string) error       { return t.player.EjectDisc(drive) }
 func (t *Tuner) Mounts() ([]mpdplayer.Mount, error) { return t.player.Mounts() }
-func (t *Tuner) PlayMount(name string) error        { return t.player.PlayMount(name) }
+func (t *Tuner) PlayMount(name string) error        { return t.player.PlayMount(t.ctx, name) }
 func (t *Tuner) StopMount(name string) error        { return t.player.StopMount(name) }
 func (t *Tuner) ClearMount(name string) error       { return t.player.ClearMount(name) }
 func (t *Tuner) EjectMount(name string) error       { return t.player.EjectMount(name) }

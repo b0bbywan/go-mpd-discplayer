@@ -1,6 +1,7 @@
 package mounts
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -25,7 +26,7 @@ type MountManager struct {
 }
 
 type Mounter interface {
-	validate(device *udev.Device, mountpoint, target string) (string, error)
+	validate(ctx context.Context, device *udev.Device, mountpoint, target string) (string, error)
 	clear(device *udev.Device, target string) (string, error)
 }
 
@@ -57,8 +58,10 @@ func NewMountConfig(base, sub, method string) *MountConfig {
 	}
 }
 
-func (m *MountManager) Mount(device *udev.Device) (string, error) {
-	mountPoint, err := m.FindDevicePathAndCache(device)
+// Mount exposes device to MPD and returns its path in the library. It waits
+// for the device to be mounted, until ctx ends.
+func (m *MountManager) Mount(ctx context.Context, device *udev.Device) (string, error) {
+	mountPoint, err := m.FindDevicePathAndCache(ctx, device)
 	if err != nil {
 		return "", fmt.Errorf("failed to find a mountpoint for %s while mounting: %w", device.Devnode(), err)
 	}
@@ -109,15 +112,15 @@ func (m *MountManager) unmountOS(device *udev.Device) (string, error) {
 	return mountPoint, nil
 }
 
-func (m *MountManager) FindDevicePathAndCache(device *udev.Device) (string, error) {
+func (m *MountManager) FindDevicePathAndCache(ctx context.Context, device *udev.Device) (string, error) {
 	if m.config.Method == "mpd" {
-		return m.mountMPD(device)
+		return m.mountMPD(ctx, device)
 	}
-	return m.mountOS(device)
+	return m.mountOS(ctx, device)
 }
 
-func (m *MountManager) mountMPD(device *udev.Device) (string, error) {
-	validatedPath, err := m.mounter.validate(device, "", "")
+func (m *MountManager) mountMPD(ctx context.Context, device *udev.Device) (string, error) {
+	validatedPath, err := m.mounter.validate(ctx, device, "", "")
 	if err != nil {
 		return "", fmt.Errorf("mounter validation failed: %w", err)
 	}
@@ -125,9 +128,9 @@ func (m *MountManager) mountMPD(device *udev.Device) (string, error) {
 	return validatedPath, nil
 }
 
-func (m *MountManager) mountOS(device *udev.Device) (string, error) {
+func (m *MountManager) mountOS(ctx context.Context, device *udev.Device) (string, error) {
 	devnode := device.Devnode()
-	mountPoint, err := m.findMountPointWithRetry(devnode, RetryTimeout, RetryInterval)
+	mountPoint, err := m.findMountPointWithRetry(ctx, devnode, RetryTimeout, RetryInterval)
 	if err != nil {
 		return "", fmt.Errorf("error finding mountpoint for device %s: %w", devnode, err)
 	}
@@ -138,16 +141,16 @@ func (m *MountManager) mountOS(device *udev.Device) (string, error) {
 	}
 
 	target := generateTarget(m.config, mountPoint)
-	validatedPath, err := m.mounter.validate(device, mountPoint, target)
+	validatedPath, err := m.mounter.validate(ctx, device, mountPoint, target)
 	if err != nil {
 		return "", fmt.Errorf("mounter validation failed: %w", err)
 	}
 	return validatedPath, nil
 }
 
-func (m *MountManager) findMountPointWithRetry(device string, timeout, interval time.Duration) (string, error) {
+func (m *MountManager) findMountPointWithRetry(ctx context.Context, device string, timeout, interval time.Duration) (string, error) {
 	var mountPoint string
-	if err := retry.Until(timeout, interval, func() error {
+	if err := retry.Until(ctx, timeout, interval, func() error {
 		var err error
 		if mountPoint, err = seekMountPoint(device); err != nil {
 			log.Printf("Polling for %s mount point...", device)

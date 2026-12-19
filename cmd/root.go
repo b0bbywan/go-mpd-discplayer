@@ -47,7 +47,7 @@ func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action A
 	case ActionMountList:
 		return player.printMounts(out)
 	case ActionMountPlay:
-		return player.PlayMount(action.Mount)
+		return player.PlayMount(ctx, action.Mount)
 	case ActionMountStop:
 		return player.StopMount(action.Mount)
 	case ActionMountClear:

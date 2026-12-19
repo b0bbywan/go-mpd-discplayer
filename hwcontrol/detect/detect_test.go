@@ -62,3 +62,20 @@ func TestColdplugStopsOnCancel(t *testing.T) {
 		t.Fatal("coldplug blocked despite the cancelled context")
 	}
 }
+
+// Once the tuner has stopped, nobody reads the events: the detector must not
+// wait for it.
+func TestSendStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sent := make(chan bool, 1)
+	go func() { sent <- send(ctx, make(chan DeviceEvent), DeviceEvent{Type: DeviceRemoved}) }()
+	cancel()
+	select {
+	case ok := <-sent:
+		if ok {
+			t.Error("send() = true without a reader")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("send() blocked despite the cancelled context")
+	}
+}

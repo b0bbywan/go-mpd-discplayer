@@ -43,8 +43,8 @@ func (d *UdevDetector) Run(ctx context.Context, out chan<- DeviceEvent) error {
 			return nil
 		case device := <-deviceChan:
 			ev := d.convert(device)
-			if ev != nil {
-				out <- *ev
+			if ev != nil && !send(ctx, out, *ev) {
+				return nil
 			}
 		case err := <-errChan:
 			if err != nil {
@@ -68,11 +68,20 @@ func (d *UdevDetector) coldplug(ctx context.Context, out chan<- DeviceEvent) {
 			continue
 		}
 		log.Printf("coldplug: found %s", dev.Devnode())
-		select {
-		case <-ctx.Done():
+		if !send(ctx, out, DeviceEvent{Type: DevicePresent, Device: device}) {
 			return
-		case out <- DeviceEvent{Type: DevicePresent, Device: device}:
 		}
+	}
+}
+
+// send publishes ev on out and reports whether it did: once ctx has ended, out
+// may have no reader left.
+func send(ctx context.Context, out chan<- DeviceEvent, ev DeviceEvent) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case out <- ev:
+		return true
 	}
 }
 

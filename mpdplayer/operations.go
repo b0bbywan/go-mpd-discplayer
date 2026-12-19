@@ -18,6 +18,9 @@ import (
 const (
 	CDDAPathPrefix = "cdda://"
 	udisksScheme   = "udisks://"
+
+	dbUpdateTimeout  = 30 * time.Second
+	dbUpdateInterval = 500 * time.Millisecond
 )
 
 type PlaybackAction func(client *mpd.Client, device string) error
@@ -31,10 +34,19 @@ func (rc *ReconnectingMPDClient) StartDiscPlayback(device, cuePath string) error
 	}, device)
 }
 
-func (rc *ReconnectingMPDClient) StartUSBPlayback(ctx context.Context, device string) error {
-	return rc.startPlayback(func(client *mpd.Client, device string) error {
-		return addUSBToQueue(ctx, client, device)
-	}, device)
+// StartUSBPlayback replaces the queue with the files under label and starts
+// playback, once MPD has them in its database. Until then the queue and the
+// playback are left as they are, and so they stay when the update fails or
+// ctx ends.
+func (rc *ReconnectingMPDClient) StartUSBPlayback(ctx context.Context, label string) error {
+	if err := rc.UpdateDB(label); err != nil {
+		return err
+	}
+	if err := rc.waitDBUpdate(ctx); err != nil {
+		return fmt.Errorf("failed to wait for the database update of %s: %w", label, err)
+	}
+	log.Printf("Adding %s files to queue...", label)
+	return rc.startPlayback(addUri, label)
 }
 
 func (rc *ReconnectingMPDClient) StartPlayback(uri string) error {
@@ -127,6 +139,32 @@ func (rc *ReconnectingMPDClient) UpdateDB(uri string) error {
 		}
 		return nil
 	})
+}
+
+// waitDBUpdate waits for MPD to have no database update running, until ctx
+// ends. The client is locked only to read the status, so that the other
+// actions go through meanwhile.
+func (rc *ReconnectingMPDClient) waitDBUpdate(ctx context.Context) error {
+	err := retry.Until(ctx, dbUpdateTimeout, dbUpdateInterval, func() error {
+		var updating bool
+		if err := rc.execute(func(client *mpd.Client) error {
+			status, err := client.Status()
+			_, updating = status["updating_db"]
+			return err
+		}); err != nil {
+			return err
+		}
+		if updating {
+			return fmt.Errorf("update not finished after %s", dbUpdateTimeout)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	log.Println("Database update finished.")
+	// ctx may have ended while the last status was read
+	return ctx.Err()
 }
 
 // Mount is a USB storage mounted in MPD.
@@ -307,15 +345,6 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 	return false
 }
 
-// addUSBToQueue adds the specified label to the playlist.
-func addUSBToQueue(ctx context.Context, client *mpd.Client, label string) error {
-	if err := UpdateDBAndWait(ctx, client, label); err != nil {
-		return fmt.Errorf("database update failed: %w", err)
-	}
-	log.Printf("Adding %s files to queue...", label)
-	return addUri(client, label)
-}
-
 func addUri(client *mpd.Client, uri string) error {
 	if err := client.Add(uri); err != nil {
 		return fmt.Errorf("failed to add uri %s: %w", uri, err)
@@ -347,31 +376,6 @@ func deleteFromPlaylist(client *mpd.Client, prefixes []string) error {
 		}
 	}
 	return nil
-}
-
-func UpdateDBAndWait(ctx context.Context, client *mpd.Client, label string) error {
-	if _, err := client.Update(label); err != nil {
-		return fmt.Errorf("failed to update database: %w", err)
-	}
-	if err := retry.Until(ctx, 30*time.Second, 500*time.Millisecond, func() error {
-		if DbUpdating(client) {
-			return errors.New("database did not finish update within timeout")
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	log.Println("Database update finished.")
-	return nil
-}
-
-func DbUpdating(client *mpd.Client) bool {
-	status, err := client.Status()
-	if err != nil {
-		return true
-	}
-	_, updating := status["updating_db"]
-	return updating
 }
 
 func findNeighbor(client *mpd.Client, identifiers []string) (string, error) {

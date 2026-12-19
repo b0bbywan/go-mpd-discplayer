@@ -40,8 +40,17 @@ func (c cueCache) CuePath(id string) string {
 // until its CUE sheet is resolved, then is ready with its metadata, even when
 // MPD fails to play it. A drive whose TOC cannot be read holds no audio disc:
 // the state is left as it was. So is it when ctx ends before playback
-// starts.
+// starts. An action taking over the playback meanwhile only keeps it from
+// starting: the disc is still resolved and kept.
 func (t *Tuner) playDisc(ctx context.Context, drive string) error {
+	// Before the lock: the action may come while another disc is being resolved
+	play := t.plays.context(ctx, drive)
+	t.discMu.Lock()
+	defer t.discMu.Unlock()
+	// ctx may have ended while another disc was being resolved
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("playing the disc in %s: %w", drive, err)
+	}
 	prev := t.State().Disc
 	t.setDisc(&state.Disc{Device: drive, Status: state.Resolving})
 	t.player.setDiscSpeed(drive)
@@ -60,7 +69,7 @@ func (t *Tuner) playDisc(ctx context.Context, drive string) error {
 		t.setDisc(prev)
 		return fmt.Errorf("playing the disc in %s: %w", drive, err)
 	}
-	err = t.player.startDisc(drive, res)
+	err = t.player.startDisc(play, drive, res)
 	t.keepDisc(disc)
 	return err
 }
@@ -70,6 +79,8 @@ func (t *Tuner) playDisc(ctx context.Context, drive string) error {
 // reading its TOC; any other is resolved, reading its TOC. So is the disc
 // while MPD cannot be reached: it plays nothing then.
 func (t *Tuner) presentDisc(ctx context.Context, drive string) error {
+	t.discMu.Lock()
+	defer t.discMu.Unlock()
 	pb, err := t.player.playback(nil)
 	if err != nil {
 		log.Printf("warning: failed to read the playback, reading the disc in %s: %v", drive, err)
@@ -182,6 +193,8 @@ func (t *Tuner) keepDisc(disc *state.Disc) {
 // other drive, an empty one ejected for instance, is left alone: MPD plays a
 // single disc, the one of the state.
 func (t *Tuner) removeDisc(drive string) error {
+	t.discMu.Lock()
+	defer t.discMu.Unlock()
 	if disc := t.State().Disc; disc != nil && disc.Device != drive {
 		return nil
 	}

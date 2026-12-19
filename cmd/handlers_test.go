@@ -47,7 +47,10 @@ func (c *fakeClient) record(name, arg string) error {
 	return nil
 }
 
-func (c *fakeClient) StartDiscPlayback(device, cuePath string) error {
+func (c *fakeClient) StartDiscPlayback(ctx context.Context, device, cuePath string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return c.record("StartDiscPlayback", strings.TrimSpace(device+" "+cuePath))
 }
 func (c *fakeClient) StartUSBPlayback(_ context.Context, label string) error {
@@ -182,8 +185,8 @@ func TestDeviceHandlers(t *testing.T) {
 		wantErr     bool
 	}{
 		// Disc: the speed cannot be set on the fake device, which is only logged
-		{kind: detect.DeviceDisc, event: detect.DeviceAdded, wantClient: []string{"StartDiscPlayback /dev/fake"}},
-		{kind: detect.DeviceDisc, event: detect.DeviceAdded, fail: "StartDiscPlayback", wantClient: []string{"StartDiscPlayback /dev/fake"}, wantErr: true},
+		{kind: detect.DeviceDisc, event: detect.DeviceAdded, wantClient: []string{"StartDiscPlayback /dev/fake-disc"}},
+		{kind: detect.DeviceDisc, event: detect.DeviceAdded, fail: "StartDiscPlayback", wantClient: []string{"StartDiscPlayback /dev/fake-disc"}, wantErr: true},
 		{kind: detect.DeviceDisc, event: detect.DeviceRemoved, wantClient: []string{"StopAndRemove cdda:// .disc-cuer/"}},
 		// Kept once MPD tells no disc is playing, without starting playback
 		{kind: detect.DeviceDisc, event: detect.DevicePresent, wantClient: []string{"Playback"}},

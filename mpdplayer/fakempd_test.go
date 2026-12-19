@@ -36,6 +36,8 @@ type fakeMPD struct {
 	songTags map[string]map[string]string
 	// updating is the number of status calls that still report a database update
 	updating int
+	// onStatus, when set, is called on each status
+	onStatus func()
 	// failUpdate makes the database update fail
 	failUpdate bool
 	// restartOnStatus makes the next status call close the connection and end
@@ -207,6 +209,9 @@ func (f *fakeMPD) handle(line string) string {
 		}
 		f.queue = append(f.queue[:start:start], f.queue[end:]...)
 	case "status":
+		if f.onStatus != nil {
+			f.onStatus()
+		}
 		if f.restartOnStatus {
 			f.restartOnStatus, f.updating = false, 0
 			return ""

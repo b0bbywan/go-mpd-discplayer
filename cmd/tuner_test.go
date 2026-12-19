@@ -38,7 +38,7 @@ func TestDispatch(t *testing.T) {
 					recordingHandler(detect.DeviceUSB, &calls, nil),
 				},
 			}
-			tu.dispatch(detect.DeviceEvent{Type: tt.event, Device: fakeDevice{tt.kind}})
+			tu.dispatch(context.Background(), detect.DeviceEvent{Type: tt.event, Device: fakeDevice{tt.kind}})
 			if !reflect.DeepEqual(calls, tt.want) {
 				t.Errorf("calls = %v, want %v", calls, tt.want)
 			}
@@ -54,8 +54,8 @@ func TestDispatchHandlerError(t *testing.T) {
 		handlers: []Handler{recordingHandler(detect.DeviceUSB, &calls, errors.New("boom"))},
 	}
 	// The error is logged, the dispatcher keeps going
-	tu.dispatch(detect.DeviceEvent{Type: detect.DeviceAdded, Device: fakeDevice{detect.DeviceUSB}})
-	tu.dispatch(detect.DeviceEvent{Type: detect.DeviceRemoved, Device: fakeDevice{detect.DeviceUSB}})
+	tu.dispatch(context.Background(), detect.DeviceEvent{Type: detect.DeviceAdded, Device: fakeDevice{detect.DeviceUSB}})
+	tu.dispatch(context.Background(), detect.DeviceEvent{Type: detect.DeviceRemoved, Device: fakeDevice{detect.DeviceUSB}})
 	if want := []string{"usb:add", "usb:remove"}; !reflect.DeepEqual(calls, want) {
 		t.Errorf("calls = %v, want %v", calls, want)
 	}
@@ -78,17 +78,20 @@ func runUntilDone(t *testing.T, tu *Tuner, events <-chan detect.DeviceEvent) {
 func TestRunDispatchesUntilEventsClosed(t *testing.T) {
 	var calls []string
 	tu := &Tuner{
-		ctx:      context.Background(),
-		player:   &Player{},
-		handlers: []Handler{recordingHandler(detect.DeviceUSB, &calls, nil)},
+		ctx:    context.Background(),
+		player: &Player{},
+		handlers: []Handler{
+			recordingHandler(detect.DeviceDisc, &calls, nil),
+			recordingHandler(detect.DeviceUSB, &calls, nil),
+		},
 	}
 	events := make(chan detect.DeviceEvent, 2)
 	events <- detect.DeviceEvent{Type: detect.DevicePresent, Device: fakeDevice{detect.DeviceUSB}}
-	events <- detect.DeviceEvent{Type: detect.DeviceRemoved, Device: fakeDevice{detect.DeviceUSB}}
+	events <- detect.DeviceEvent{Type: detect.DeviceAdded, Device: fakeDevice{detect.DeviceDisc}}
 	close(events)
 
 	runUntilDone(t, tu, events)
-	if want := []string{"usb:present", "usb:remove"}; !reflect.DeepEqual(calls, want) {
+	if want := []string{"usb:present", "disc:add"}; !reflect.DeepEqual(calls, want) {
 		t.Errorf("calls = %v, want %v", calls, want)
 	}
 }

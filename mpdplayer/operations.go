@@ -28,9 +28,9 @@ type PlaybackAction func(client *mpd.Client, device string) error
 // StartDiscPlayback replaces the queue with the disc in device and starts
 // playback. The tracks come from the CUE sheet at cuePath in the cache, or
 // straight from the drive, without metadata, when cuePath is empty or cannot be
-// loaded.
-func (rc *ReconnectingMPDClient) StartDiscPlayback(device, cuePath string) error {
-	return rc.startPlayback(func(client *mpd.Client, device string) error {
+// loaded. Nothing is done once ctx has ended.
+func (rc *ReconnectingMPDClient) StartDiscPlayback(ctx context.Context, device, cuePath string) error {
+	return rc.startPlayback(ctx, func(client *mpd.Client, device string) error {
 		return loadDisc(client, device, rc.CueURIs(cuePath))
 	}, device)
 }
@@ -51,16 +51,22 @@ func (rc *ReconnectingMPDClient) StartUSBPlayback(ctx context.Context, label str
 		return fmt.Errorf("failed to wait for the database update of %s: %w", label, err)
 	}
 	log.Printf("Adding %s files to queue...", label)
-	return rc.startPlayback(addUri, label)
+	return rc.startPlayback(ctx, addUri, label)
 }
 
 func (rc *ReconnectingMPDClient) StartPlayback(uri string) error {
-	return rc.startPlayback(addUri, uri)
+	return rc.startPlayback(context.Background(), addUri, uri)
 }
 
 // StartDiscPlayback now accepts a custom playback function
-func (rc *ReconnectingMPDClient) startPlayback(playbackFunc PlaybackAction, device string) error {
+func (rc *ReconnectingMPDClient) startPlayback(ctx context.Context, playbackFunc PlaybackAction, device string) error {
 	return rc.execute(func(client *mpd.Client) error {
+		// Checked with the client locked: what starts before ctx ends is
+		// stopped or cleared by the action ending it, and nothing starts
+		// afterwards
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := clearQueue(client); err != nil {
 			return fmt.Errorf("failed to clear MPD queue: %w", err)
 		}
@@ -209,8 +215,7 @@ func (rc *ReconnectingMPDClient) waitDBUpdate(ctx context.Context, updater *mpd.
 		return fmt.Errorf("%w: connection lost during the update", ErrMPD)
 	}
 	log.Println("Database update finished.")
-	// ctx may have ended while the last status was read
-	return ctx.Err()
+	return nil
 }
 
 // Mount is a USB storage mounted in MPD.

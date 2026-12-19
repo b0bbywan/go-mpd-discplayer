@@ -65,7 +65,7 @@ func TestStartDiscPlayback(t *testing.T) {
 			f.queue = []string{"old/track.flac"}
 			client := f.start(t)
 
-			if err := client.StartDiscPlayback("/dev/sr0", local); err != nil {
+			if err := client.StartDiscPlayback(context.Background(), "/dev/sr0", local); err != nil {
 				t.Fatal(err)
 			}
 			assertCommands(t, f, tt.want...)
@@ -110,12 +110,25 @@ func TestStartDiscPlaybackFallsBackToDrive(t *testing.T) {
 			client := f.start(t)
 
 			// The fallback reads the drive, which is not one here
-			if err := client.StartDiscPlayback(filepath.Join(t.TempDir(), "sr0"), tt.cuePath); err == nil {
+			if err := client.StartDiscPlayback(context.Background(), filepath.Join(t.TempDir(), "sr0"), tt.cuePath); err == nil {
 				t.Fatal("expected error reading the tracks of a missing drive")
 			}
 			assertCommands(t, f, tt.want...)
 		})
 	}
+}
+
+func TestStartDiscPlaybackCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f := newFakeMPD()
+	f.queue = []string{"old/track.flac"}
+	client := f.start(t)
+
+	if err := client.StartDiscPlayback(ctx, "/dev/sr0", ""); !errors.Is(err, context.Canceled) {
+		t.Errorf("StartDiscPlayback() error = %v, want context.Canceled", err)
+	}
+	assertQueue(t, f, "old/track.flac")
 }
 
 func TestStartUSBPlayback(t *testing.T) {
@@ -173,6 +186,23 @@ func TestStartUSBPlaybackLeavesMPDWhileUpdating(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("StartUSBPlayback() still waits once its context has ended")
 	}
+	assertQueue(t, f, "old/track.flac")
+}
+
+// The storage may be removed as the update ends: its files are not played.
+func TestStartUSBPlaybackCanceledAsUpdateEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := newFakeMPD()
+	f.onStatus = cancel
+	f.queue = []string{"old/track.flac"}
+	f.current = 0
+	client := f.start(t)
+
+	if err := client.StartUSBPlayback(ctx, "MYUSB"); !errors.Is(err, context.Canceled) {
+		t.Errorf("StartUSBPlayback() error = %v, want context.Canceled", err)
+	}
+	assertCommands(t, f, "update MYUSB", "status")
 	assertQueue(t, f, "old/track.flac")
 }
 

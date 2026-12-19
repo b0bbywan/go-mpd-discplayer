@@ -2,10 +2,13 @@ package mpdplayer
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func assertCommands(t *testing.T, f *fakeMPD, want ...string) {
@@ -82,7 +85,7 @@ func TestStartUSBPlayback(t *testing.T) {
 	if err := client.StartUSBPlayback(context.Background(), "MYUSB"); err != nil {
 		t.Fatal(err)
 	}
-	assertCommands(t, f, "clear", "update MYUSB", "status", "add MYUSB", "play")
+	assertCommands(t, f, "update MYUSB", "status", "clear", "add MYUSB", "play")
 }
 
 func TestStartUSBPlaybackWaitsForUpdate(t *testing.T) {
@@ -93,8 +96,84 @@ func TestStartUSBPlaybackWaitsForUpdate(t *testing.T) {
 	if err := client.StartUSBPlayback(context.Background(), "MYUSB"); err != nil {
 		t.Fatal(err)
 	}
-	// The files are added once the update is over
-	assertCommands(t, f, "clear", "update MYUSB", "status", "status", "status", "add MYUSB", "play")
+	// The queue is replaced once the update is over
+	assertCommands(t, f, "update MYUSB", "status", "status", "status", "clear", "add MYUSB", "play")
+}
+
+func TestStartUSBPlaybackLeavesMPDWhileUpdating(t *testing.T) {
+	f := newFakeMPD()
+	f.updating = 1 << 30
+	f.queue = []string{"old/track.flac"}
+	f.current = 0
+	client := f.start(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	started := make(chan error, 1)
+	go func() { started <- client.StartUSBPlayback(ctx, "MYUSB") }()
+	waitCommand(t, f, "status")
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- client.Stop() }()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Errorf("Stop() during the update error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("Stop() waits for the end of the update")
+	}
+
+	cancel()
+	select {
+	case err := <-started:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("StartUSBPlayback() error = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("StartUSBPlayback() still waits once its context has ended")
+	}
+	assertQueue(t, f, "old/track.flac")
+}
+
+func TestStartUSBPlaybackKeepsQueueWhenUpdateFails(t *testing.T) {
+	f := newFakeMPD()
+	f.failUpdate = true
+	f.queue = []string{"old/track.flac"}
+	f.current = 0
+	client := f.start(t)
+
+	if err := client.StartUSBPlayback(context.Background(), "MYUSB"); !errors.Is(err, ErrMPD) {
+		t.Errorf("StartUSBPlayback() error = %v, want ErrMPD", err)
+	}
+	assertCommands(t, f, "update MYUSB")
+	assertQueue(t, f, "old/track.flac")
+}
+
+func TestStartUSBPlaybackKeepsQueueWhenMPDRestarts(t *testing.T) {
+	f := newFakeMPD()
+	f.updating = 1 << 30
+	f.restartOnStatus = true
+	f.queue = []string{"old/track.flac"}
+	f.current = 0
+	client := f.start(t)
+
+	if err := client.StartUSBPlayback(context.Background(), "MYUSB"); !errors.Is(err, ErrMPD) {
+		t.Errorf("StartUSBPlayback() error = %v, want ErrMPD", err)
+	}
+	assertCommands(t, f, "update MYUSB", "status")
+	assertQueue(t, f, "old/track.flac")
+}
+
+// waitCommand waits for f to receive command.
+func waitCommand(t *testing.T, f *fakeMPD, command string) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if slices.Contains(f.sent(), command) {
+			return
+		}
+	}
+	t.Fatalf("MPD did not receive %q", command)
 }
 
 func TestStopAndRemove(t *testing.T) {

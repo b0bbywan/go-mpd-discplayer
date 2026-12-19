@@ -15,10 +15,13 @@ type fakeDevice struct {
 	kind detect.DeviceKind
 }
 
-func (d fakeDevice) Path() string                  { return "/dev/fake" }
+func (d fakeDevice) Path() string                  { return fakePath(d.kind) }
 func (d fakeDevice) Kind() detect.DeviceKind       { return d.kind }
 func (d fakeDevice) DetectEvent() detect.EventType { return detect.InvalidEvent }
 func (d fakeDevice) Udev() *udev.Device            { return nil }
+
+// fakePath is the path of the fake device of kind.
+func fakePath(kind detect.DeviceKind) string { return "/dev/fake-" + string(kind) }
 
 // recordingHandler records the callbacks it gets, as "kind:callback".
 func recordingHandler(kind detect.DeviceKind, calls *[]string, err error) *BasicHandler {

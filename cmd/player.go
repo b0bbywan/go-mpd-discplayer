@@ -32,7 +32,7 @@ var AppVersion = "dev"
 
 // playerClient is the part of the MPD client the player drives.
 type playerClient interface {
-	StartDiscPlayback(device, cuePath string) error
+	StartDiscPlayback(ctx context.Context, device, cuePath string) error
 	StartUSBPlayback(ctx context.Context, label string) error
 	StartPlayback(uri string) error
 	Stop() error
@@ -192,7 +192,7 @@ func (p *Player) PlayDisc(ctx context.Context, drive string) error {
 	if err != nil {
 		return err
 	}
-	return p.startDisc(drive, res)
+	return p.startDisc(ctx, drive, res)
 }
 
 // audioDiscDrive is drive, or the drive holding an audio disc when empty.
@@ -230,13 +230,14 @@ func (p *Player) resolveDisc(ctx context.Context, drive string) (*cue.Result, er
 }
 
 // startDisc replaces the queue with the disc in drive and starts playback,
-// from the CUE sheet of res when there is one.
-func (p *Player) startDisc(drive string, res *cue.Result) error {
+// from the CUE sheet of res when there is one. Nothing is done once ctx has
+// ended.
+func (p *Player) startDisc(ctx context.Context, drive string, res *cue.Result) error {
 	cuePath := ""
 	if res != nil {
 		cuePath = res.CuePath
 	}
-	if err := p.Client.StartDiscPlayback(drive, cuePath); err != nil {
+	if err := p.Client.StartDiscPlayback(ctx, drive, cuePath); err != nil {
 		return fmt.Errorf("error adding tracks: %w", err)
 	}
 	return nil
@@ -396,11 +397,9 @@ func findMount(mounts []mpdplayer.Mount, name string) error {
 // EjectDisc clears the disc tracks and ejects the disc in drive. An empty
 // drive stands for the drive holding a disc, or the only drive when empty.
 func (p *Player) EjectDisc(drive string) error {
-	if drive == "" {
-		var err error
-		if drive, err = detect.FindEjectDrive(); err != nil {
-			return err
-		}
+	drive, err := ejectDrive(drive)
+	if err != nil {
+		return err
 	}
 	// Clear first so MPD is not left reading a disc that is going away
 	if err := p.ClearDisc(); err != nil {
@@ -410,6 +409,14 @@ func (p *Player) EjectDisc(drive string) error {
 		return fmt.Errorf("error ejecting %s: %w", drive, err)
 	}
 	return nil
+}
+
+// ejectDrive is drive, or the drive to eject when empty.
+func ejectDrive(drive string) (string, error) {
+	if drive != "" {
+		return drive, nil
+	}
+	return detect.FindEjectDrive()
 }
 
 func (p *Player) NotifyEvent(name string) {

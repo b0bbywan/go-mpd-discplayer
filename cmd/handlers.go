@@ -97,12 +97,12 @@ func (t *Tuner) newUSBHandler() {
 		detect.DeviceUSB,
 		// processAdd
 		func(ctx context.Context, dev detect.Device) error {
-			relPath, err := t.mountUSB(ctx, dev)
+			ctx, relPath, err := t.mountUSB(ctx, dev)
 			if err != nil {
 				return err
 			}
 			t.refreshMounts()
-			if err = t.player.Client.StartUSBPlayback(ctx, relPath); err != nil {
+			if err = t.player.Client.StartUSBPlayback(t.plays.context(ctx, relPath), relPath); err != nil {
 				return fmt.Errorf("[%s] Error starting %s:%s USB playback: %w", detect.DeviceUSB, dev.Path(), relPath, err)
 			}
 			return nil
@@ -114,6 +114,9 @@ func (t *Tuner) newUSBHandler() {
 			if err != nil {
 				return fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
 			}
+			// A mount played from the web API may have a context of its own, out
+			// of the one of dev: when it was ejected, then mounted again in MPD
+			t.adds.cancel(relPath)
 			if err = t.player.Client.StopAndRemove(relPath); err != nil {
 				return fmt.Errorf("[%s] Error stopping %s USB playback: %w", detect.DeviceUSB, dev.Path(), err)
 			}
@@ -121,7 +124,7 @@ func (t *Tuner) newUSBHandler() {
 		},
 		// processPresent: mount and refresh the library, without touching the queue
 		func(ctx context.Context, dev detect.Device) error {
-			relPath, err := t.mountUSB(ctx, dev)
+			_, relPath, err := t.mountUSB(ctx, dev)
 			if err != nil {
 				return err
 			}
@@ -137,11 +140,13 @@ func (t *Tuner) newUSBHandler() {
 	t.handlers = append(t.handlers, usbHandler)
 }
 
-// mountUSB exposes dev to MPD and returns its path in the library.
-func (t *Tuner) mountUSB(ctx context.Context, dev detect.Device) (string, error) {
+// mountUSB exposes dev to MPD and returns its path in the library, with the
+// context of the mount: it ends with ctx, or when the mount is ejected from the
+// web API, dev still plugged in.
+func (t *Tuner) mountUSB(ctx context.Context, dev detect.Device) (context.Context, string, error) {
 	relPath, err := t.player.Mounter.Mount(ctx, dev.Udev())
 	if err != nil {
-		return "", fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
+		return nil, "", fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
 	}
-	return relPath, nil
+	return t.adds.context(ctx, relPath), relPath, nil
 }

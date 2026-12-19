@@ -1,6 +1,7 @@
 package mpdplayer
 
 import (
+	"context"
 	"reflect"
 	"testing"
 	"time"
@@ -136,7 +137,7 @@ func TestQueuedDisc(t *testing.T) {
 		"cdda:///2": {"Title": "Paradise", "Album": "A Noisy Blast", "AlbumArtist": "Mat3r Dolorosa", "Date": "2016-09-23"},
 	}
 	client := f.start(t)
-	if err := client.StartDiscPlayback("/dev/sr0", "/cache/6507c409/playlist.cue"); err != nil {
+	if err := client.StartDiscPlayback(context.Background(), "/dev/sr0", "/cache/6507c409/playlist.cue"); err != nil {
 		t.Fatal(err)
 	}
 	// Other songs added by hand are left out

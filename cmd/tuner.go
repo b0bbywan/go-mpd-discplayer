@@ -14,6 +14,17 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
 
+// queueSize is more events than a machine has devices: receive never waits for
+// the queue, not to miss a removal.
+const queueSize = 64
+
+// queuedEvent is a device event waiting for its turn. ctx ends when its device
+// is removed, meanwhile or while it is handled.
+type queuedEvent struct {
+	ctx context.Context
+	detect.DeviceEvent
+}
+
 // Tuner is the daemon: it plays the devices plugged in and serves the web
 // API, driving the Player.
 type Tuner struct {
@@ -30,6 +41,18 @@ type Tuner struct {
 	// is held across MPD calls: a slow reconnect delays the next read, never
 	// the other updates of the state.
 	refreshMu sync.Mutex
+
+	adds addContexts
+
+	// plays are the contexts playback starts with, under those of adds. They
+	// end sooner, when an action takes over the playback: the last one wins,
+	// while the disc is still resolved and the USB storage mounted.
+	plays addContexts
+
+	// discMu makes the changes of the disc go one at a time: the web API plays
+	// and ejects a disc while the device events are handled. It is held until
+	// the disc is resolved, so cancel its add before waiting for it.
+	discMu sync.Mutex
 }
 
 // The API drives the Tuner. Each action is written out, so that none reaches
@@ -86,23 +109,63 @@ func (t *Tuner) Close() {
 	t.wg.Wait()
 }
 
+// run handles the events one at a time, in their order.
 func (t *Tuner) run(events <-chan detect.DeviceEvent) {
+	queue := make(chan queuedEvent, queueSize)
+	t.wg.Add(1)
+	go func() {
+		defer t.wg.Done()
+		defer close(queue)
+		t.receive(events, queue)
+	}()
+
 	for {
 		select {
 		case <-t.ctx.Done():
 			log.Println("ending dispatch")
 			return
-		case ev, ok := <-events:
+		case ev, ok := <-queue:
 			if !ok {
 				log.Println("event channel closed, exiting")
 				return
 			}
-			t.dispatch(ev)
+			t.dispatch(ev.ctx, ev.DeviceEvent)
 		}
 	}
 }
 
-func (t *Tuner) dispatch(ev detect.DeviceEvent) {
+// receive queues the events as soon as they come, without waiting for the one
+// being handled: the removal of a device cancels its add, handled or queued.
+// The removal then takes its turn, and clears what the add had started.
+func (t *Tuner) receive(events <-chan detect.DeviceEvent, queue chan<- queuedEvent) {
+	for {
+		select {
+		case <-t.ctx.Done():
+			return
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
+			ctx := t.ctx
+			if ev.Type == detect.DeviceRemoved {
+				t.adds.cancel(ev.Device.Path())
+			} else {
+				ctx = t.adds.context(t.ctx, ev.Device.Path())
+			}
+			select {
+			case <-t.ctx.Done():
+				return
+			case queue <- queuedEvent{ctx, ev}:
+			}
+		}
+	}
+}
+
+func (t *Tuner) dispatch(ctx context.Context, ev detect.DeviceEvent) {
+	if err := ctx.Err(); err != nil {
+		log.Printf("[dispatcher] %s %s skipped: %s", ev.Type, ev.Device.Kind(), err)
+		return
+	}
 	var err error
 	for _, h := range t.handlers {
 		if !h.Handles(ev.Device.Kind()) {
@@ -111,12 +174,12 @@ func (t *Tuner) dispatch(ev detect.DeviceEvent) {
 		switch ev.Type {
 		case detect.DeviceAdded:
 			t.player.NotifyEvent(notifications.EventAdd)
-			err = h.OnAdd(t.ctx, ev.Device)
+			err = h.OnAdd(ctx, ev.Device)
 		case detect.DeviceRemoved:
 			t.player.NotifyEvent(notifications.EventRemove)
-			err = h.OnRemove(t.ctx, ev.Device)
+			err = h.OnRemove(ctx, ev.Device)
 		case detect.DevicePresent:
-			err = h.OnPresent(t.ctx, ev.Device)
+			err = h.OnPresent(ctx, ev.Device)
 		}
 		if errors.Is(err, context.Canceled) {
 			log.Printf("[dispatcher] %s %s interrupted: %s", ev.Type, ev.Device.Kind(), err)
@@ -219,21 +282,57 @@ func (t *Tuner) checkMount(name string) error {
 // The actions of the web API, done by the Player. The mounts are read from
 // the state.
 
-func (t *Tuner) StopDisc() error              { return t.player.StopDisc() }
-func (t *Tuner) ClearDisc() error             { return t.player.ClearDisc() }
-func (t *Tuner) EjectDisc(drive string) error { return t.player.EjectDisc(drive) }
-func (t *Tuner) PlayURL(url string) error     { return t.player.PlayURL(url) }
-func (t *Tuner) Stop() error                  { return t.player.Stop() }
+func (t *Tuner) StopDisc() error {
+	t.cancelDiscPlay()
+	return t.player.StopDisc()
+}
+
+func (t *Tuner) ClearDisc() error {
+	t.cancelDiscPlay()
+	return t.player.ClearDisc()
+}
+
+func (t *Tuner) PlayURL(url string) error {
+	t.plays.cancelAll()
+	return t.player.PlayURL(url)
+}
+
+func (t *Tuner) Stop() error {
+	t.plays.cancelAll()
+	return t.player.Stop()
+}
+
+// cancelDiscPlay keeps the disc of the state from starting to play.
+func (t *Tuner) cancelDiscPlay() {
+	if disc := t.State().Disc; disc != nil {
+		t.plays.cancel(disc.Device)
+	}
+}
 
 // PlayDisc plays the disc in drive, the drive holding an audio disc when
 // empty, keeping it in the state. The end of the API request does not cancel
-// it, only the end of the tuner does.
+// it, only a later action, the removal of the disc or the end of the tuner
+// does.
 func (t *Tuner) PlayDisc(drive string) error {
 	drive, err := audioDiscDrive(drive)
 	if err != nil {
 		return err
 	}
-	return t.playDisc(t.ctx, drive)
+	return t.playDisc(t.adds.context(t.ctx, drive), drive)
+}
+
+// EjectDisc cancels the add of the disc in drive, then clears its tracks and
+// ejects it. An empty drive stands for the drive holding a disc, or the only
+// drive when empty.
+func (t *Tuner) EjectDisc(drive string) error {
+	drive, err := ejectDrive(drive)
+	if err != nil {
+		return err
+	}
+	t.adds.cancel(drive)
+	t.discMu.Lock()
+	defer t.discMu.Unlock()
+	return t.player.EjectDisc(drive)
 }
 
 // Mounts lists the USB storages of the state.
@@ -241,19 +340,20 @@ func (t *Tuner) Mounts() ([]mpdplayer.Mount, error) {
 	return t.State().Mounts, nil
 }
 
-// PlayMount plays the USB storage mounted as name. Like PlayDisc, only the end
-// of the tuner cancels it.
+// PlayMount plays the USB storage mounted as name. Like PlayDisc, only a later
+// action, the removal of the storage or the end of the tuner cancels it.
 func (t *Tuner) PlayMount(name string) error {
 	if err := t.checkMount(name); err != nil {
 		return err
 	}
-	return t.player.playMount(t.ctx, name)
+	return t.player.playMount(t.plays.context(t.adds.context(t.ctx, name), name), name)
 }
 
 func (t *Tuner) StopMount(name string) error {
 	if err := t.checkMount(name); err != nil {
 		return err
 	}
+	t.plays.cancel(name)
 	return t.player.stopMount(name)
 }
 
@@ -261,13 +361,17 @@ func (t *Tuner) ClearMount(name string) error {
 	if err := t.checkMount(name); err != nil {
 		return err
 	}
+	t.plays.cancel(name)
 	return t.player.clearMount(name)
 }
 
+// EjectMount cancels the add of the USB storage mounted as name, then clears
+// its files and unmounts it.
 func (t *Tuner) EjectMount(name string) error {
 	if err := t.checkMount(name); err != nil {
 		return err
 	}
+	t.adds.cancel(name)
 	err := t.player.ejectMount(name)
 	t.refreshMounts()
 	return err

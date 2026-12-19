@@ -43,16 +43,56 @@ func TestStartPlayback(t *testing.T) {
 }
 
 func TestStartDiscPlayback(t *testing.T) {
-	f := newFakeMPD()
-	f.playlists = map[string][]string{"/cache/disc/playlist.cue": {"cdda:///1", "cdda:///2"}}
-	f.queue = []string{"old/track.flac"}
-	client := f.start(t)
-
-	if err := client.StartDiscPlayback("/dev/sr0", "/cache/disc/playlist.cue"); err != nil {
-		t.Fatal(err)
+	const (
+		inLibrary = ".disc-cuer/disc/playlist.cue"
+		local     = "/music/.disc-cuer/disc/playlist.cue"
+	)
+	tests := []struct {
+		name        string
+		sheet       string // the only path MPD finds the sheet at
+		refuseLocal bool
+		want        []string
+	}{
+		{"sheet in the library, over TCP", inLibrary, true, []string{"clear", "load " + inLibrary, "play"}},
+		// MPDLibraryFolder is not the folder MPD uses
+		{"sheet out of the library, over the socket", local, false, []string{"clear", "load " + inLibrary, "load " + local, "play"}},
 	}
-	assertCommands(t, f, "clear", "load /cache/disc/playlist.cue", "play")
-	assertQueue(t, f, "cdda:///1", "cdda:///2")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeMPD()
+			f.playlists = map[string][]string{tt.sheet: {"cdda:///1", "cdda:///2"}}
+			f.refuseLocal = tt.refuseLocal
+			f.queue = []string{"old/track.flac"}
+			client := f.start(t)
+
+			if err := client.StartDiscPlayback("/dev/sr0", local); err != nil {
+				t.Fatal(err)
+			}
+			assertCommands(t, f, tt.want...)
+			assertQueue(t, f, "cdda:///1", "cdda:///2")
+		})
+	}
+}
+
+func TestCueURIs(t *testing.T) {
+	const cuePath = "/music/discs/9c0bf40c/playlist.cue"
+	tests := []struct {
+		name, cueFolder, cuePath string
+		want                     []string
+	}{
+		{"cache in the library", "discs", cuePath, []string{"discs/9c0bf40c/playlist.cue", cuePath}},
+		{"cleaned as the cache path is", "/cache/../discs/", cuePath, []string{"discs/9c0bf40c/playlist.cue", cuePath}},
+		{"cache at the library root", ".", "/music/9c0bf40c/playlist.cue", []string{"9c0bf40c/playlist.cue", "/music/9c0bf40c/playlist.cue"}},
+		{"cache out of the library", "../discs", cuePath, []string{cuePath}},
+		{"no sheet", "discs", "", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := cueURIs(tt.cueFolder, tt.cuePath); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("cueURIs(%q, %q) = %q, want %q", tt.cueFolder, tt.cuePath, got, tt.want)
+			}
+		})
+	}
 }
 
 func TestStartDiscPlaybackFallsBackToDrive(t *testing.T) {
@@ -62,7 +102,7 @@ func TestStartDiscPlaybackFallsBackToDrive(t *testing.T) {
 		want    []string
 	}{
 		{"no cue", "", []string{"clear"}},
-		{"cue failing to load", "/cache/missing.cue", []string{"clear", "load /cache/missing.cue"}},
+		{"cue failing to load", "/music/.disc-cuer/missing/playlist.cue", []string{"clear", "load .disc-cuer/missing/playlist.cue", "load /music/.disc-cuer/missing/playlist.cue"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

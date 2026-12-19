@@ -28,6 +28,8 @@ type fakeMPD struct {
 	commands  []string
 	// playlists maps a playlist path to its songs, for load
 	playlists map[string][]string
+	// refuseLocal makes load refuse absolute paths, as MPD does over TCP
+	refuseLocal bool
 	// updating is the number of status calls that still report a database update
 	updating int
 	// failUpdate makes the database update fail
@@ -108,6 +110,9 @@ func (f *fakeMPD) handle(line string) string {
 	case "add":
 		f.queue = append(f.queue, args[0])
 	case "load":
+		if f.refuseLocal && strings.HasPrefix(args[0], "/") {
+			return "ACK [4@0] {load} Access to local files via TCP is not allowed\n"
+		}
 		songs, ok := f.playlists[args[0]]
 		if !ok {
 			return "ACK [50@0] {load} No such playlist\n"

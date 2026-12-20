@@ -1,0 +1,54 @@
+{{define "player"}}
+{{- if .Offline}}
+<p class="empty"><span role="img" aria-label="MPD cannot be reached" title="MPD cannot be reached">{{template "icon-offline"}}</span></p>
+{{- else if .Empty}}
+<p class="empty"><span role="img" aria-label="Nothing playing" title="Nothing playing">{{template "icon-mute"}}</span></p>
+{{- else}}
+<div class="cover">
+  {{template "icon-source" .Icon}}
+  {{- if .Cover}}
+  <img src="{{.Cover}}" alt="Album cover">
+  {{- end}}
+</div>
+<div class="now">
+  <div class="song">
+    <span class="pill" title="{{.Source}}"><span class="meta" role="img" aria-label="{{.Source}}">
+      {{- if eq .Icon "disc"}}{{template "icon-disc"}}{{else}}{{template "icon-source" .Icon}}{{end}}</span>
+      {{- with .Mount}}{{.}}{{end}}</span>
+    <p class="title">
+      {{- with .Title}}{{.}}
+      {{- else}}<span class="meta"><span role="img" aria-label="Track" title="Track">{{template "icon-tracks"}}</span>{{$.Position}}</span>
+      {{- end}}</p>
+    <p class="details">{{.Details}}</p>
+  </div>
+  {{- with .Progress}}
+  <div class="progress" data-elapsed="{{.Elapsed}}" data-duration="{{.Duration}}" data-ticking="{{.Ticking}}">
+    <div class="bar"><div style="width: {{.Percent}}%"></div></div>
+    <div class="times">
+      <span class="meta"><span role="img" aria-label="Track" title="Track">{{template "icon-tracks"}}</span>{{.Position}} / {{.Length}}</span>
+      <span>{{if .Starting}}<span role="img" aria-label="Starting" title="Starting">{{template "icon-loader"}}</span>{{else}}<span class="elapsed">{{.ElapsedText}}</span>{{with .DurationText}} / {{.}}{{end}}{{end}}</span>
+    </div>
+  </div>
+  {{- end}}
+  {{- if .Live}}
+  <p class="live"><span role="img" aria-label="Live" title="Live"></span></p>
+  {{- end}}
+  <div class="transport">
+    {{- if and .Skip (not .Stopped)}}
+    <button type="button" class="button" aria-label="Previous" title="Previous" hx-post="player/previous" hx-swap="none">{{template "icon-previous"}}</button>
+    {{- end}}
+    {{- if .Playing}}
+    <button type="button" class="button primary" aria-label="Pause" title="Pause" hx-post="player/pause" hx-swap="none">{{template "icon-pause"}}</button>
+    {{- else}}
+    <button type="button" class="button primary" aria-label="Play" title="Play" hx-post="player/play" hx-swap="none">{{template "icon-play"}}</button>
+    {{- end}}
+    {{- if and .Skip (not .Stopped)}}
+    <button type="button" class="button" aria-label="Next" title="Next" hx-post="player/next" hx-swap="none">{{template "icon-next"}}</button>
+    {{- end}}
+    {{- if not .Stopped}}
+    <button type="button" class="button" aria-label="Stop" title="Stop" hx-post="player/stop" hx-swap="none">{{template "icon-stop"}}</button>
+    {{- end}}
+  </div>
+</div>
+{{- end}}
+{{- end}}

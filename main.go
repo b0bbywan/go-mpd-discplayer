@@ -12,6 +12,7 @@ import (
 
 	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/cmd"
+	"github.com/b0bbywan/go-mpd-discplayer/ui"
 )
 
 func main() {
@@ -55,8 +56,8 @@ func main() {
 	<-apiDone
 }
 
-// runAPI serves the web API until ctx is done, when it is enabled. The
-// returned channel is closed once the server has shut down.
+// runAPI serves the web API and the web UI until ctx is done, when the API is
+// enabled. The returned channel is closed once the server has shut down.
 func runAPI(ctx context.Context, tuner *cmd.Tuner) <-chan struct{} {
 	done := make(chan struct{})
 	cfg := cmd.APIConfig()
@@ -64,9 +65,11 @@ func runAPI(ctx context.Context, tuner *cmd.Tuner) <-chan struct{} {
 		close(done)
 		return done
 	}
+	server := api.NewServer(*cfg, tuner)
+	ui.New(tuner).RegisterRoutes(server)
 	go func() {
 		defer close(done)
-		if err := api.NewServer(*cfg, tuner).Run(ctx); err != nil {
+		if err := server.Run(ctx); err != nil {
 			log.Printf("Web API disabled: %v", err)
 		}
 	}()

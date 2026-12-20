@@ -1,0 +1,198 @@
+package ui
+
+import (
+	"bufio"
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
+	"github.com/b0bbywan/go-mpd-discplayer/state"
+)
+
+type fakePlayer struct{ state.Store }
+
+func (p *fakePlayer) State() state.State { return p.Load() }
+
+func newTestHandler(player Player) http.Handler {
+	mux := http.NewServeMux()
+	New(player).RegisterRoutes(mux)
+	return mux
+}
+
+func get(t *testing.T, h http.Handler, r *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	return rec
+}
+
+func TestPage(t *testing.T) {
+	player := &fakePlayer{}
+	player.SetPlayback(&mpdplayer.Playback{
+		State: "play", Source: mpdplayer.SourceMount, Mount: "MY KEY", File: "MY KEY/a.flac",
+		Title: "<script>alert(1)</script>", Position: 1, Length: 2,
+	})
+	player.SetMounts([]mpdplayer.Mount{{Name: "MY KEY"}, {Name: "a/b?"}})
+	player.SetDisc(&state.Disc{Device: "/dev/sr0", Status: state.Ready, Album: "The Album"})
+
+	rec := get(t, newTestHandler(player), httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<base href="/">`,
+		`&lt;script&gt;alert(1)`, // the tags of a song are not trusted
+		`hx-post="player/pause"`,
+		`hx-post="player/mounts/MY%20KEY/eject"`,
+		`hx-post="player/mounts/a%2Fb%3F/play"`,
+		"The Album",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in the page:\n%s", want, body)
+		}
+	}
+}
+
+func TestBasePath(t *testing.T) {
+	unix, tcp := &net.UnixAddr{Net: "unix"}, &net.TCPAddr{}
+	tests := []struct {
+		name, prefix string
+		addr         net.Addr
+		want         string
+	}{
+		{"proxied", "/odio/discplayer", unix, "/odio/discplayer/"},
+		{"trailing slash", "/odio/", unix, "/odio/"},
+		{"no prefix", "", unix, "/"},
+		{"another host", "//evil.example", unix, "/evil.example/"},
+		{"URL", "https://evil.example/", unix, "/"},
+		// Anyone on the network can send it there
+		{"TCP", "/odio", tcp, "/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, tt.addr))
+			r.Header.Set("X-Forwarded-Prefix", tt.prefix)
+			if got := basePath(r); got != tt.want {
+				t.Errorf("basePath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestStatic(t *testing.T) {
+	h := newTestHandler(&fakePlayer{})
+	r := httptest.NewRequest(http.MethodGet, "/static/ui.js", nil)
+	rec := get(t, h, r)
+	etag := rec.Header().Get("ETag")
+	if rec.Code != http.StatusOK || etag == "" {
+		t.Fatalf("status = %d, ETag = %q", rec.Code, etag)
+	}
+	r.Header.Set("If-None-Match", etag)
+	if rec := get(t, h, r); rec.Code != http.StatusNotModified {
+		t.Errorf("status = %d with its ETag, want %d", rec.Code, http.StatusNotModified)
+	}
+	for _, path := range []string{"/static/nope.js", "/static/", "/static/..%2Fui.go"} {
+		if rec := get(t, h, httptest.NewRequest(http.MethodGet, path, nil)); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: status = %d, want %d", path, rec.Code, http.StatusNotFound)
+		}
+	}
+}
+
+// The files the page names are all served.
+func TestPageFiles(t *testing.T) {
+	h := newTestHandler(&fakePlayer{})
+	body := get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
+	files := 0
+	for _, part := range strings.Split(body, `"static/`)[1:] {
+		name, _, _ := strings.Cut(part, `"`)
+		files++
+		if rec := get(t, h, httptest.NewRequest(http.MethodGet, "/static/"+name, nil)); rec.Code != http.StatusOK {
+			t.Errorf("%s: status = %d", name, rec.Code)
+		}
+	}
+	if files == 0 {
+		t.Error("no file in the page")
+	}
+}
+
+func TestEvents(t *testing.T) {
+	player := &fakePlayer{}
+	srv := httptest.NewServer(newTestHandler(player))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if got := resp.Header.Get("Content-Type"); got != "text/event-stream" {
+		t.Errorf("Content-Type = %q", got)
+	}
+
+	// Reads n messages, checking each line is a field
+	lines := bufio.NewScanner(resp.Body)
+	data := ""
+	read := func(n int) []string {
+		var names []string
+		for data = ""; n > 0; {
+			if !lines.Scan() {
+				t.Fatalf("stream ended: %v", lines.Err())
+			}
+			line := lines.Text()
+			name, isEvent := strings.CutPrefix(line, "event: ")
+			switch {
+			case isEvent:
+				names = append(names, name)
+			case line == "":
+				n--
+			case strings.HasPrefix(line, "data: "):
+				data += line
+			default:
+				t.Errorf("line outside of a field: %q", line)
+			}
+		}
+		return names
+	}
+	check := func(change string, want ...string) {
+		t.Helper()
+		if got := read(len(want)); !slices.Equal(got, want) {
+			t.Errorf("sections sent %s = %v, want %v", change, got, want)
+		}
+	}
+
+	check("on connection", "player", "disc", "mounts")
+	player.SetMounts([]mpdplayer.Mount{{Name: "MUSIC"}})
+	check("for the mounts", "mounts")
+	player.SetDisc(&state.Disc{Device: "/dev/sr0"})
+	check("for the disc", "player", "disc")
+	player.SetPlayback(&mpdplayer.Playback{State: "stop"})
+	check("for the playback", "player", "disc", "mounts")
+	if !strings.Contains(data, "MUSIC") {
+		t.Error("the mounts sent are not the ones of the state")
+	}
+}
+
+// EventSource ends a line at "\r" too: none may start outside of a field.
+func TestWriteEvent(t *testing.T) {
+	var b strings.Builder
+	if err := writeEvent(&b, "disc", "\n<p>a\r\nb\rc\nd</p>\n"); err != nil {
+		t.Fatal(err)
+	}
+	want := "event: disc\ndata: <p>a\ndata: b\ndata: c\ndata: d</p>\n\n"
+	if b.String() != want {
+		t.Errorf("event = %q, want %q", b.String(), want)
+	}
+}

@@ -374,7 +374,7 @@ func TestStatusCoverURLResolves(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cover := coverURL(&state.Disc{ID: "9c0bf40c", CoverModTime: time.Unix(1, 0)})
+		cover := DiscCoverURL(&state.Disc{ID: "9c0bf40c", CoverModTime: time.Unix(1, 0)})
 		if got := b.ResolveReference(&url.URL{Path: strings.Split(*cover, "?")[0]}).Path; got != want {
 			t.Errorf("%s resolves the cover to %s, want %s", base, got, want)
 		}
@@ -459,7 +459,7 @@ func TestPlaybackCoverURL(t *testing.T) {
 		disc *state.Disc
 		want string
 	}{
-		{"disc", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, disc, *coverURL(disc)},
+		{"disc", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, disc, *DiscCoverURL(disc)},
 		{"disc without cover", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, &state.Disc{}, ""},
 		{"disc gone", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, nil, ""},
 		// The disc in the drive is not what plays
@@ -470,11 +470,11 @@ func TestPlaybackCoverURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ""
-			if url := playbackCoverURL(tt.pb, tt.disc); url != nil {
+			if url := PlaybackCoverURL(tt.pb, tt.disc); url != nil {
 				got = *url
 			}
 			if got != tt.want {
-				t.Errorf("playbackCoverURL() = %q, want %q", got, tt.want)
+				t.Errorf("PlaybackCoverURL() = %q, want %q", got, tt.want)
 			}
 		})
 	}

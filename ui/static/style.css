@@ -1,0 +1,211 @@
+/* The forest theme of odio-api and odioctl. */
+:root {
+  --ground: #0d1410;
+  --card: #131d16;
+  --raised: #1a2a1e;
+  --line: #243629;
+  --text: #e4f0e5;
+  --text-soft: #c4dcc8;
+  --label: #9ab8a2;
+  --muted: #6a9472;
+  --accent: #5ab81e;
+  --accent-soft: rgba(90, 184, 30, 0.15);
+  --amber: #c8963a;
+  --red: #ef4444;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0 auto;
+  max-width: 1040px;
+  min-height: 100vh;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--ground);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+
+header { display: flex; align-items: center; gap: 10px; }
+h1 { font-size: 17px; font-weight: 600; line-height: 1.2; }
+header p { font-size: 12px; color: var(--muted); }
+#disconnected { margin-left: auto; color: var(--amber); }
+
+main, .sources { display: flex; gap: 16px; }
+main { flex-direction: column; }
+.sources { align-items: flex-start; }
+.sources > .card { flex: 1 1 0; min-width: 0; }
+
+.card { border-radius: 12px; background: var(--card); padding: 16px; }
+.card h2 { display: flex; margin-bottom: 12px; color: var(--label); }
+.card h2 .icon, .card h2 .source, .tab .icon, .tab .source { width: 22px; height: 22px; }
+.sep { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--raised); }
+.hint { font-size: 12px; color: var(--muted); }
+.title { font-weight: 600; }
+.title, .details, .artist, .medium .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A badge: an icon, and a name that is data */
+.pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 24px;
+  border-radius: 9999px;
+  padding: 0 10px;
+  font-size: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pill .icon, .pill .source { width: 16px; height: 16px; }
+/* A number after its icon */
+.meta { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
+.meta .icon { width: 14px; height: 14px; }
+.facts { display: flex; gap: 6px; }
+.facts > * + *::before { content: '·'; margin-right: 6px; }
+/* What is not there, or unknown */
+.empty { display: flex; justify-content: center; padding: 12px 0; color: var(--muted); }
+.empty .icon { width: 32px; height: 32px; }
+
+.icon { flex: none; width: 18px; height: 18px; }
+.line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.loader { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loader { animation: none; } }
+
+.button {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.button:hover { background: var(--line); }
+.button.primary { background: var(--accent); color: var(--ground); }
+.button.primary:hover { background: #69cf29; }
+.button.htmx-request, .button:disabled { opacity: 0.6; pointer-events: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The song playing */
+.player, .now { display: flex; flex-direction: column; gap: 14px; }
+.now { flex: 1; min-width: 0; }
+.player .empty { flex: 1; padding: 24px 0; }
+.player .empty .icon { width: 64px; height: 64px; }
+.cover, .thumb {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--raised);
+  color: var(--muted);
+}
+.cover { flex: none; width: 220px; max-width: 100%; aspect-ratio: 1; margin: 0 auto; border-radius: 8px; }
+.source { width: 44%; height: 44%; }
+.source.disc { width: 70%; height: 70%; }
+/* Over the icon, which shows until the cover is loaded or when there is none */
+.cover img, .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.song { text-align: center; }
+.song .title { margin-top: 6px; font-size: 17px; }
+.song .details { min-height: 1.5em; font-size: 14px; color: var(--text-soft); }
+.bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar div { height: 100%; background: var(--amber); }
+.times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.live { display: flex; justify-content: center; }
+.live span { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.transport { display: flex; justify-content: center; gap: 10px; }
+
+/* The disc and the USB drives */
+.medium { display: flex; align-items: center; gap: 12px; }
+.medium + .medium { margin-top: 10px; }
+.thumb { flex: none; width: 48px; height: 48px; border-radius: 6px; }
+.about { flex: 1; min-width: 0; line-height: 1.4; }
+.artist { font-size: 13px; color: var(--text-soft); }
+
+/* The stream form */
+.field { display: flex; gap: 8px; }
+/* A field with its icon in place of a label */
+.inbox { position: relative; flex: 1; display: flex; min-width: 0; }
+.inbox > .icon { position: absolute; left: 12px; top: 13px; color: var(--muted); }
+.inbox input { padding-left: 40px; }
+input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ground);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+input::placeholder { color: var(--muted); }
+
+#toasts:empty { display: none; }
+#toasts { display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.tabs { display: none; gap: 4px; padding: 4px; border-radius: 12px; background: var(--card); }
+.tab {
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--raised); color: var(--text); }
+
+/* A phone or the odio panel: the sources one at a time, under tabs */
+@media (max-width: 719px) {
+  .sources { flex-direction: column; align-items: stretch; }
+  .tabs { display: flex; }
+  .sources .card h2 { display: none; }
+  .sources:not([data-tab="webradios"]) #webradios, .sources[data-tab="webradios"] #local { display: none; }
+}
+
+/* A tab or a wide panel: the cover beside the song, the sources side by side */
+@media (min-width: 720px) {
+  .player { flex-direction: row; align-items: center; gap: 24px; }
+  .player .cover { margin: 0; }
+  .song { text-align: left; }
+  .live, .transport { justify-content: flex-start; }
+}

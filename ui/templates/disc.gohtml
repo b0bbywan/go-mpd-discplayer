@@ -1,0 +1,31 @@
+{{define "disc"}}
+{{- if not .Present}}
+<p class="empty"><span role="img" aria-label="No disc" title="No disc">{{template "icon-no-disc"}}</span></p>
+{{- else}}
+<div class="medium">
+  <div class="thumb">
+    {{template "icon-source" "disc"}}
+    {{- if .Cover}}
+    <img src="{{.Cover}}" alt="">
+    {{- end}}
+  </div>
+  <div class="about">
+    {{- if .Resolving}}
+    <p class="title"><span role="img" aria-label="Reading the disc" title="Reading the disc">{{template "icon-loader"}}</span></p>
+    {{- else}}
+    <p class="title">{{with .Title}}{{.}}{{else}}<span role="img" aria-label="Audio CD" title="Audio CD">{{template "icon-disc"}}</span>{{end}}</p>
+    <p class="artist">{{.Artist}}</p>
+    {{- end}}
+    <p class="hint facts">
+      {{- with .Date}}<span>{{.}}</span>{{end}}
+      {{- with .Tracks}}<span class="meta"><span role="img" aria-label="Tracks" title="Tracks">{{template "icon-tracks"}}</span>{{.}}</span>{{end -}}
+      <span>{{.Device}}</span></p>
+  </div>
+  {{- template "playing" .Playing}}
+  {{- if not (or .Playing .Resolving)}}
+  <button type="button" class="button primary" aria-label="Play the disc" title="Play" hx-post="player/disc/play" hx-swap="none">{{template "icon-play"}}</button>
+  {{- end}}
+  <button type="button" class="button" aria-label="Eject the disc" title="Eject" hx-post="player/disc/eject" hx-swap="none">{{template "icon-eject"}}</button>
+</div>
+{{- end}}
+{{- end}}

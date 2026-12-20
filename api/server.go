@@ -62,6 +62,11 @@ func NewServer(cfg Config, player Player) *Server {
 	return server
 }
 
+// HandleFunc registers a route next to the ones of the API, before Run.
+func (s *Server) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	s.mux.HandleFunc(pattern, handler)
+}
+
 func (s *Server) Handler() http.Handler {
 	return corsMiddleware(s.mux)
 }

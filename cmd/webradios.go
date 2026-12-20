@@ -1,0 +1,91 @@
+package cmd
+
+import (
+	"log"
+
+	"github.com/b0bbywan/go-mpd-discplayer/state"
+)
+
+// The webradios of the API. Each change reads the playlist again: another
+// client may have changed it through MPD, or by hand.
+
+func (t *Tuner) AddWebradio(w state.Webradio) (state.Webradio, error) {
+	return w, t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
+		return state.AddWebradio(list, w)
+	})
+}
+
+func (t *Tuner) UpdateWebradio(id string, w state.Webradio) (state.Webradio, error) {
+	return w, t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
+		return state.UpdateWebradio(list, id, w)
+	})
+}
+
+func (t *Tuner) RemoveWebradio(id string) error {
+	return t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
+		return state.RemoveWebradio(list, id)
+	})
+}
+
+// PlayWebradio plays the webradio id, from its place in the playlist: MPD then
+// gives it the name the playlist holds.
+func (t *Tuner) PlayWebradio(id string) error {
+	t.plays.cancelAll()
+	t.webradiosMu.Lock()
+	defer t.webradiosMu.Unlock()
+	list, err := t.readWebradios()
+	if err != nil {
+		return err
+	}
+	pos, err := state.FindWebradio(list, id)
+	if err != nil {
+		return err
+	}
+	return t.player.PlayWebradio(pos)
+}
+
+// changeWebradios writes the webradios change returns from the ones of the
+// playlist.
+func (t *Tuner) changeWebradios(change func([]state.Webradio) ([]state.Webradio, error)) error {
+	t.webradiosMu.Lock()
+	defer t.webradiosMu.Unlock()
+	list, err := t.readWebradios()
+	if err != nil {
+		return err
+	}
+	if list, err = change(list); err != nil {
+		return err
+	}
+	if err := t.player.Webradios.Write(list); err != nil {
+		return err
+	}
+	t.store.SetWebradios(list)
+	return nil
+}
+
+// refreshWebradios reads the webradios of the playlist into the state. On
+// error the state keeps the previous list.
+func (t *Tuner) refreshWebradios() {
+	if t.player.Webradios == "" {
+		return
+	}
+	t.webradiosMu.Lock()
+	defer t.webradiosMu.Unlock()
+	if _, err := t.readWebradios(); err != nil {
+		log.Printf("warning: %v", err)
+	}
+}
+
+// readWebradios reads the webradios of the playlist, and keeps them in the
+// state.
+func (t *Tuner) readWebradios() ([]state.Webradio, error) {
+	if t.player.Webradios == "" {
+		return nil, state.ErrNoWebradios
+	}
+	list, err := t.player.Webradios.Read()
+	if err != nil {
+		return nil, err
+	}
+	t.store.SetWebradios(list)
+	return list, nil
+}

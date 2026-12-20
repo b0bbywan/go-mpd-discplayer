@@ -42,6 +42,28 @@ func TestStartPlayback(t *testing.T) {
 	assertQueue(t, f, "http://radio.example/stream")
 }
 
+func TestStartPlaylistEntry(t *testing.T) {
+	f := newFakeMPD()
+	f.queue = []string{"old/track.flac"}
+	f.playlists = map[string][]string{"Webradios": {"http://a.example/", "http://b.example/"}}
+	client := f.start(t)
+
+	if err := client.StartPlaylistEntry("Webradios", 1); err != nil {
+		t.Fatal(err)
+	}
+	assertCommands(t, f, "clear", "load Webradios 1:2", "play")
+	assertQueue(t, f, "http://b.example/")
+}
+
+func TestGetFolders(t *testing.T) {
+	f := newFakeMPD()
+	client := f.start(t)
+	folders, err := client.GetFolders()
+	if want := (Folders{Music: "/music", Playlists: "/playlists"}); err != nil || folders != want {
+		t.Errorf("GetFolders() = %+v, %v, want %+v", folders, err, want)
+	}
+}
+
 func TestStartDiscPlayback(t *testing.T) {
 	const (
 		inLibrary = ".disc-cuer/disc/playlist.cue"

@@ -20,8 +20,46 @@ document.addEventListener('htmx:sendError', () => showToast('discplayer cannot b
 document.addEventListener('htmx:sseError', () => { document.getElementById('disconnected').hidden = false; });
 document.addEventListener('htmx:sseOpen', () => { document.getElementById('disconnected').hidden = true; });
 
+// ── Stream form ─────────────────────────────────────────────────────────────
+
+// The webradio form adds one, or edits the one of its id: Save then replaces
+// it, Remove deletes it.
+function editWebradio(id, name, url) {
+  const form = document.getElementById('stream');
+  form.elements.name.value = name;
+  form.elements.url.value = url;
+  setWebradioForm(form, id);
+  form.elements.name.focus();
+}
+
+function setWebradioForm(form, id) {
+  form.dataset.id = id;
+  document.getElementById('stream-edit').hidden = !id;
+  if (id) {
+    form.removeAttribute('hx-post');
+    form.setAttribute('hx-put', `player/webradios/${id}`);
+    document.getElementById('stream-remove').setAttribute('hx-delete', `player/webradios/${id}`);
+  } else {
+    form.removeAttribute('hx-put');
+    form.setAttribute('hx-post', 'player/webradios');
+  }
+  htmx.process(form);
+}
+
+function resetStreamForm(form) {
+  form.reset();
+  if (form.dataset.id) setWebradioForm(form, '');
+}
+
+document.addEventListener('click', e => {
+  const edit = e.target.closest('[data-edit-webradio]');
+  if (edit) editWebradio(edit.dataset.editWebradio, edit.dataset.name, edit.dataset.url);
+  if (e.target.closest('#stream-cancel')) resetStreamForm(document.getElementById('stream'));
+});
+
 document.addEventListener('htmx:afterRequest', e => {
-  if (e.detail.successful && e.target.id === 'stream') e.target.reset();
+  const form = e.target.closest('#stream');
+  if (e.detail.successful && form) resetStreamForm(form);
 });
 
 // ── Tabs ────────────────────────────────────────────────────────────────────

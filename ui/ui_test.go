@@ -60,6 +60,23 @@ func TestPage(t *testing.T) {
 	}
 }
 
+// The stream form saves webradios once their playlist is known.
+func TestPageStreamForm(t *testing.T) {
+	player := &fakePlayer{}
+	h := newTestHandler(player)
+	body := get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
+	if !strings.Contains(body, `hx-post="player/stream/play"`) || strings.Contains(body, `name="name"`) {
+		t.Errorf("not the plain stream form without webradios:\n%s", body)
+	}
+	player.SetWebradios([]state.Webradio{})
+	body = get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
+	for _, want := range []string{`hx-post="player/webradios"`, `name="name"`, "No webradio saved"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in the page with webradios", want)
+		}
+	}
+}
+
 func TestBasePath(t *testing.T) {
 	unix, tcp := &net.UnixAddr{Net: "unix"}, &net.TCPAddr{}
 	tests := []struct {
@@ -173,13 +190,15 @@ func TestEvents(t *testing.T) {
 		}
 	}
 
-	check("on connection", "player", "disc", "mounts")
-	player.SetMounts([]mpdplayer.Mount{{Name: "MUSIC"}})
-	check("for the mounts", "mounts")
+	check("on connection", "player", "disc", "mounts", "webradios")
 	player.SetDisc(&state.Disc{Device: "/dev/sr0"})
 	check("for the disc", "player", "disc")
+	player.SetWebradios([]state.Webradio{{URL: "https://radio.example/", Name: "My radio"}})
+	check("for the webradios", "player", "webradios")
 	player.SetPlayback(&mpdplayer.Playback{State: "stop"})
-	check("for the playback", "player", "disc", "mounts")
+	check("for the playback", "player", "disc", "mounts", "webradios")
+	player.SetMounts([]mpdplayer.Mount{{Name: "MUSIC"}})
+	check("for the mounts", "mounts")
 	if !strings.Contains(data, "MUSIC") {
 		t.Error("the mounts sent are not the ones of the state")
 	}

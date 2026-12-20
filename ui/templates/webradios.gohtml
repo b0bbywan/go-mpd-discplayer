@@ -1,0 +1,27 @@
+{{define "webradios"}}
+{{- if not .Webradios}}
+<p class="empty"><span role="img" aria-label="No webradio saved" title="No webradio saved">{{template "icon-no-radio"}}</span></p>
+{{- else}}
+<ul>
+  {{- range .Webradios}}
+  <li class="medium">
+    <div class="thumb">
+      {{template "icon-source" "radio"}}
+      {{- if .Image}}
+      <img src="{{.Image}}" alt="" referrerpolicy="no-referrer">
+      {{- end}}
+    </div>
+    <div class="about">
+      <p class="title" title="{{.Name}}">{{.Name}}</p>
+      <p class="hint" title="{{.URL}}">{{or .Details .URL}}</p>
+    </div>
+    {{- template "playing" .Playing}}
+    {{- if not .Playing}}
+    <button type="button" class="button primary" aria-label="Play {{.Name}}" title="Play" hx-post="player/webradios/{{.ID}}/play" hx-swap="none">{{template "icon-play"}}</button>
+    {{- end}}
+    <button type="button" class="button" aria-label="Edit {{.Name}}" title="Edit" data-edit-webradio="{{.ID}}" data-name="{{.Name}}" data-url="{{.URL}}">{{template "icon-edit"}}</button>
+  </li>
+  {{- end}}
+</ul>
+{{- end}}
+{{- end}}

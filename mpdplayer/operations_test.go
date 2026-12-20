@@ -565,3 +565,35 @@ func TestStop(t *testing.T) {
 	assertCommands(t, f, "stop")
 	assertQueue(t, f, "cdda:///1", "usb/a.flac")
 }
+
+func TestTransport(t *testing.T) {
+	tests := []struct {
+		action func(*ReconnectingMPDClient) error
+		want   string
+	}{
+		{(*ReconnectingMPDClient).Play, "play"},
+		{(*ReconnectingMPDClient).Pause, "pause 1"},
+		{(*ReconnectingMPDClient).Next, "next"},
+		{(*ReconnectingMPDClient).Previous, "previous"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			f := newFakeMPD()
+			f.queue = []string{"usb/a.flac", "usb/b.flac"}
+			f.current = 0
+			client := f.start(t)
+
+			if err := tt.action(client); err != nil {
+				t.Fatal(err)
+			}
+			assertCommands(t, f, tt.want)
+			assertQueue(t, f, "usb/a.flac", "usb/b.flac")
+		})
+	}
+}
+
+func TestNextWhileStopped(t *testing.T) {
+	if err := newFakeMPD().start(t).Next(); !errors.Is(err, ErrMPD) {
+		t.Errorf("Next() error = %v, want ErrMPD", err)
+	}
+}

@@ -296,6 +296,26 @@ func (t *Tuner) PlayURL(url string) error {
 	return t.player.PlayURL(url)
 }
 
+func (t *Tuner) Play() error {
+	t.plays.cancelAll()
+	return t.player.Play()
+}
+
+func (t *Tuner) Pause() error {
+	t.plays.cancelAll()
+	return t.player.Pause()
+}
+
+func (t *Tuner) Next() error {
+	t.plays.cancelAll()
+	return t.player.Next()
+}
+
+func (t *Tuner) Previous() error {
+	t.plays.cancelAll()
+	return t.player.Previous()
+}
+
 func (t *Tuner) Stop() error {
 	t.plays.cancelAll()
 	return t.player.Stop()

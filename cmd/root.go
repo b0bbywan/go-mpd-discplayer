@@ -19,6 +19,10 @@ const (
 	ActionMountClear = "mount clear"
 	ActionMountEject = "mount eject"
 	ActionStreamPlay = "stream play"
+	ActionPlay       = "play"
+	ActionPause      = "pause"
+	ActionNext       = "next"
+	ActionPrevious   = "previous"
 	ActionStop       = "stop"
 	ActionStatus     = "status"
 )
@@ -56,6 +60,14 @@ func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action A
 		return player.EjectMount(action.Mount)
 	case ActionStreamPlay:
 		return player.PlayURL(action.URL)
+	case ActionPlay:
+		return player.Play()
+	case ActionPause:
+		return player.Pause()
+	case ActionNext:
+		return player.Next()
+	case ActionPrevious:
+		return player.Previous()
 	case ActionStop:
 		return player.Stop()
 	case ActionStatus:

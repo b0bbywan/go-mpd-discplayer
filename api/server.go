@@ -29,7 +29,12 @@ type Player interface {
 	EjectMount(name string) error // unmount a USB storage from MPD
 
 	PlayURL(url string) error // play a stream
-	Stop() error              // stop playback, whatever is playing
+
+	Play() error     // resume playback, or start the queue again after a stop
+	Pause() error    // pause playback, whatever is playing
+	Next() error     // play the next song of the queue
+	Previous() error // play the previous song of the queue
+	Stop() error     // stop playback, whatever is playing
 
 	State() state.State // the disc in the drive, the USB storages mounted in MPD and the playback
 

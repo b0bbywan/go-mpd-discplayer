@@ -40,6 +40,10 @@ func TestParseArgs(t *testing.T) {
 		{[]string{"mount", "clear", "MYUSB"}, options{action: cmd.Action{Name: cmd.ActionMountClear, Mount: "MYUSB"}}},
 		{[]string{"mount", "eject", "MYUSB"}, options{action: cmd.Action{Name: cmd.ActionMountEject, Mount: "MYUSB"}}},
 		{[]string{"stream", "play", "https://radio/live"}, options{action: cmd.Action{Name: cmd.ActionStreamPlay, URL: "https://radio/live"}}},
+		{[]string{"play"}, options{action: cmd.Action{Name: cmd.ActionPlay}}},
+		{[]string{"pause"}, options{action: cmd.Action{Name: cmd.ActionPause}}},
+		{[]string{"next"}, options{action: cmd.Action{Name: cmd.ActionNext}}},
+		{[]string{"previous"}, options{action: cmd.Action{Name: cmd.ActionPrevious}}},
 		{[]string{"stop"}, options{action: cmd.Action{Name: cmd.ActionStop}}},
 		{[]string{"status"}, options{action: cmd.Action{Name: cmd.ActionStatus}}},
 	}
@@ -119,7 +123,7 @@ func TestUsage(t *testing.T) {
 	for _, want := range []string{
 		"disc play [--device <device>]", "disc stop", "disc clear", "disc eject [--device <device>]",
 		"mount list", "mount play <name>", "mount stop <name>", "mount clear <name>", "mount eject <name>",
-		"stream play <url>", "stop ", "status ", "--version ", "(default: the drive holding a disc)", "-h, --help",
+		"stream play <url>", "\n  play ", "\n  pause ", "\n  next ", "\n  previous ", "stop ", "status ", "--version ", "(default: the drive holding a disc)", "-h, --help",
 		"--play ", "--stop ", "--eject ",
 	} {
 		if !strings.Contains(out, want) {
@@ -132,7 +136,8 @@ func TestActionFailures(t *testing.T) {
 	for _, action := range []string{
 		cmd.ActionDiscPlay, cmd.ActionDiscStop, cmd.ActionDiscClear, cmd.ActionDiscEject,
 		cmd.ActionMountList, cmd.ActionMountPlay, cmd.ActionMountStop, cmd.ActionMountClear, cmd.ActionMountEject,
-		cmd.ActionStreamPlay, cmd.ActionStop, cmd.ActionStatus,
+		cmd.ActionStreamPlay, cmd.ActionPlay, cmd.ActionPause, cmd.ActionNext, cmd.ActionPrevious,
+		cmd.ActionStop, cmd.ActionStatus,
 	} {
 		if actionFailures[action] == "" {
 			t.Errorf("no failure message for %s", action)

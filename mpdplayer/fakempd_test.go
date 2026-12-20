@@ -187,6 +187,10 @@ func (f *fakeMPD) handle(line string) string {
 		if len(f.queue) > 0 {
 			f.current = 0
 		}
+	case "pause", "next", "previous":
+		if f.current < 0 && name != "pause" {
+			return fmt.Sprintf("ACK [55@0] {%s} Not playing\n", name)
+		}
 	case "stop":
 		f.current = -1
 	case "currentsong":

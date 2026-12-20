@@ -35,6 +35,10 @@ type playerClient interface {
 	StartDiscPlayback(ctx context.Context, device, cuePath string) error
 	StartUSBPlayback(ctx context.Context, label string) error
 	StartPlayback(uri string) error
+	Play() error
+	Pause() error
+	Next() error
+	Previous() error
 	Stop() error
 	StopIfPlaying(prefixes ...string) error
 	StopAndRemove(prefixes ...string) error
@@ -250,6 +254,38 @@ func (p *Player) startDisc(ctx context.Context, drive string, res *cue.Result) e
 func (p *Player) PlayURL(url string) error {
 	if err := p.Client.StartPlayback(url); err != nil {
 		return fmt.Errorf("error playing %s: %w", url, err)
+	}
+	return nil
+}
+
+// Play resumes playback, or starts the queue again after a stop.
+func (p *Player) Play() error {
+	if err := p.Client.Play(); err != nil {
+		return fmt.Errorf("error starting playback: %w", err)
+	}
+	return nil
+}
+
+// Pause pauses playback, whatever is playing.
+func (p *Player) Pause() error {
+	if err := p.Client.Pause(); err != nil {
+		return fmt.Errorf("error pausing playback: %w", err)
+	}
+	return nil
+}
+
+// Next plays the next song of the queue.
+func (p *Player) Next() error {
+	if err := p.Client.Next(); err != nil {
+		return fmt.Errorf("error playing the next song: %w", err)
+	}
+	return nil
+}
+
+// Previous plays the previous song of the queue.
+func (p *Player) Previous() error {
+	if err := p.Client.Previous(); err != nil {
+		return fmt.Errorf("error playing the previous song: %w", err)
 	}
 	return nil
 }

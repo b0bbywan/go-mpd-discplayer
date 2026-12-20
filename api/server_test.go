@@ -69,12 +69,32 @@ func (f *fakePlayer) EjectMount(name string) error {
 }
 
 func (f *fakePlayer) PlayDisc(drive string) error {
-	f.calls = append(f.calls, "play")
+	f.calls = append(f.calls, "play_disc")
 	return f.err
 }
 
 func (f *fakePlayer) PlayURL(url string) error {
 	f.calls = append(f.calls, "play_url "+url)
+	return f.err
+}
+
+func (f *fakePlayer) Play() error {
+	f.calls = append(f.calls, "play")
+	return f.err
+}
+
+func (f *fakePlayer) Pause() error {
+	f.calls = append(f.calls, "pause")
+	return f.err
+}
+
+func (f *fakePlayer) Next() error {
+	f.calls = append(f.calls, "next")
+	return f.err
+}
+
+func (f *fakePlayer) Previous() error {
+	f.calls = append(f.calls, "previous")
 	return f.err
 }
 
@@ -119,8 +139,12 @@ func TestPlayerRoutes(t *testing.T) {
 		path string
 		call string
 	}{
+		{"/player/play", "play"},
+		{"/player/pause", "pause"},
+		{"/player/next", "next"},
+		{"/player/previous", "previous"},
 		{"/player/stop", "stop"},
-		{"/player/disc/play", "play"},
+		{"/player/disc/play", "play_disc"},
 		{"/player/disc/stop", "stop_disc"},
 		{"/player/disc/clear", "clear_disc"},
 		{"/player/disc/eject", "eject"},

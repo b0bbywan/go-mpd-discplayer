@@ -22,36 +22,77 @@ func TestStoreZeroValue(t *testing.T) {
 func TestStoreUpdate(t *testing.T) {
 	var s Store
 	disc := &Disc{Device: "/dev/sr0", Status: Resolving}
-	s.Update(func(st State) State {
-		st.Disc = disc
-		return st
-	})
+	s.SetDisc(disc)
 	mounts := []mpdplayer.Mount{{Name: "MUSIC", Storage: "udisks://x"}}
-	s.Update(func(st State) State {
-		st.Mounts = mounts
-		return st
-	})
+	s.SetMounts(mounts)
+	pb := &mpdplayer.Playback{State: "play"}
+	s.SetPlayback(pb)
 
-	want := State{Disc: disc, Mounts: mounts}
+	want := State{Disc: disc, Mounts: mounts, Playback: pb}
 	if got := s.Load(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 }
 
+// Writers of different parts never undo each other.
 func TestStoreUpdatesAreSerialized(t *testing.T) {
-	var s Store
-	var wg sync.WaitGroup
 	for range 100 {
-		wg.Go(func() {
-			s.Update(func(st State) State {
-				st.Mounts = append(st.Mounts[:len(st.Mounts):len(st.Mounts)], mpdplayer.Mount{})
-				return st
-			})
-		})
+		var s Store
+		var wg sync.WaitGroup
+		wg.Go(func() { s.SetDisc(&Disc{}) })
+		wg.Go(func() { s.SetMounts([]mpdplayer.Mount{{}}) })
+		wg.Go(func() { s.SetPlayback(&mpdplayer.Playback{}) })
+		wg.Wait()
+		if st := s.Load(); st.Disc == nil || st.Mounts == nil || st.Playback == nil {
+			t.Fatalf("Load() = %+v, want the three parts", st)
+		}
 	}
-	wg.Wait()
-	if n := len(s.Load().Mounts); n != 100 {
-		t.Errorf("%d mounts after 100 updates, want 100", n)
+}
+
+func TestSubscriber(t *testing.T) {
+	var s Store
+	sub := s.Subscribe()
+	other := s.Subscribe()
+	woken := func() bool {
+		select {
+		case <-sub.Wake():
+			return true
+		default:
+			return false
+		}
+	}
+	if woken() {
+		t.Error("woken without a change")
+	}
+
+	// Several changes before the reader comes: woken once, each event once
+	s.SetDisc(nil)
+	s.SetPlayback(nil)
+	s.SetDisc(&Disc{})
+	if !woken() {
+		t.Fatal("not woken by a change")
+	}
+	want := map[Event]bool{DiscChanged: true, PlaybackChanged: true}
+	if got := sub.Take(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Take() = %v, want %v", got, want)
+	}
+	if woken() || len(sub.Take()) != 0 {
+		t.Error("events left once taken")
+	}
+
+	s.SetMounts(nil)
+	if !woken() || !sub.Take()[MountsChanged] {
+		t.Error("no mounts event")
+	}
+
+	// Closed, it is told nothing more; the others still are
+	sub.Close()
+	s.SetDisc(nil)
+	if woken() {
+		t.Error("woken once closed")
+	}
+	if got := other.Take(); len(got) != 3 {
+		t.Errorf("Take() of the other subscriber = %v, want the three events", got)
 	}
 }
 

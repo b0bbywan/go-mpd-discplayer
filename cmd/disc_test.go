@@ -127,7 +127,7 @@ func TestPlayDiscKeepsDisc(t *testing.T) {
 			t.Run(tt.name+"_"+via, func(t *testing.T) {
 				client := &fakeClient{fail: map[string]bool{tt.fail: true}}
 				tu := newDiscTestTuner(t, client, tt.cuer)
-				tu.setDisc(unknownDisc)
+				tu.store.SetDisc(unknownDisc)
 				seedDiscFile(t, tu, state.SavedDisc{ID: "old", Device: testDrive})
 				tt.cuer.onResolve = func() {
 					assertDisc(t, tu, &state.Disc{Device: tt.drive, Status: state.Resolving})
@@ -179,7 +179,7 @@ func TestPlayDiscCanceled(t *testing.T) {
 			client := &fakeClient{}
 			tu := newDiscTestTuner(t, client, cuer)
 			tu.ctx = ctx
-			tu.setDisc(readyDisc)
+			tu.store.SetDisc(readyDisc)
 			seedDiscFile(t, tu, *savedDisc)
 
 			var err error
@@ -231,7 +231,7 @@ func TestPlayDiscCanceledOnceResolved(t *testing.T) {
 			client := &fakeClient{}
 			tu := newTestTuner(client, &fakeMounter{})
 			tu.player.Cuer = cuer
-			tu.setDisc(readyDisc)
+			tu.store.SetDisc(readyDisc)
 
 			if err := tu.playDisc(ctx, testDrive); !errors.Is(err, context.Canceled) {
 				t.Errorf("error = %v, want context.Canceled", err)
@@ -261,7 +261,7 @@ func TestRemoveDisc(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &fakeClient{}
 			tu := newDiscTestTuner(t, client, &fakeCuer{})
-			tu.setDisc(tt.disc)
+			tu.store.SetDisc(tt.disc)
 			seedDiscFile(t, tu, *savedDisc)
 
 			if err := tu.removeDisc(tt.removed); err != nil {

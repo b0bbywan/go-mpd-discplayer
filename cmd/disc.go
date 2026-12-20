@@ -84,21 +84,21 @@ func (t *Tuner) playDisc(ctx context.Context, drive string) error {
 		return fmt.Errorf("playing the disc in %s: %w", drive, err)
 	}
 	prev := t.State().Disc
-	t.setDisc(&state.Disc{Device: drive, Status: state.Resolving})
+	t.store.SetDisc(&state.Disc{Device: drive, Status: state.Resolving})
 	t.player.setDiscSpeed(drive)
 	res, err := t.player.resolveDisc(ctx, drive)
 	if err != nil {
-		t.setDisc(prev)
+		t.store.SetDisc(prev)
 		return err
 	}
 	// Built before playback starts: an unknown disc reads its TOC
 	disc, err := newDisc(drive, res)
 	if err != nil {
-		t.setDisc(prev)
+		t.store.SetDisc(prev)
 		return err
 	}
 	if err := ctx.Err(); err != nil {
-		t.setDisc(prev)
+		t.store.SetDisc(prev)
 		return fmt.Errorf("playing the disc in %s: %w", drive, err)
 	}
 	err = t.player.startDisc(play, drive, res)
@@ -212,7 +212,7 @@ func (t *Tuner) keepDisc(disc *state.Disc) {
 		withCover.CoverModTime = t.player.coverModTime(disc.ID)
 		disc = &withCover
 	}
-	t.setDisc(disc)
+	t.store.SetDisc(disc)
 	if t.discFile == "" {
 		return
 	}
@@ -236,20 +236,13 @@ func (t *Tuner) removeDisc(drive string) error {
 	if disc := t.State().Disc; disc != nil && disc.Device != drive {
 		return nil
 	}
-	t.setDisc(nil)
+	t.store.SetDisc(nil)
 	if t.discFile != "" {
 		if err := t.discFile.Remove(); err != nil {
 			log.Printf("warning: %v", err)
 		}
 	}
 	return t.player.ClearDisc()
-}
-
-func (t *Tuner) setDisc(disc *state.Disc) {
-	t.store.Update(func(st state.State) state.State {
-		st.Disc = disc
-		return st
-	})
 }
 
 // newDisc is the ready disc in drive, resolved as res. An unresolved disc has

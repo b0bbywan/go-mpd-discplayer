@@ -21,6 +21,23 @@ func (t *Tuner) UpdateWebradio(id string, w state.Webradio) (state.Webradio, err
 	})
 }
 
+// PatchWebradio changes the webradio id as apply does, applied to the webradio
+// read from the playlist, and returns it.
+func (t *Tuner) PatchWebradio(id string, apply func(state.Webradio) (state.Webradio, error)) (state.Webradio, error) {
+	var patched state.Webradio
+	err := t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
+		i, err := state.FindWebradio(list, id)
+		if err != nil {
+			return nil, err
+		}
+		if patched, err = apply(list[i]); err != nil {
+			return nil, err
+		}
+		return state.UpdateWebradio(list, id, patched)
+	})
+	return patched, err
+}
+
 func (t *Tuner) RemoveWebradio(id string) error {
 	return t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
 		return state.RemoveWebradio(list, id)

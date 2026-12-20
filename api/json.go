@@ -64,11 +64,16 @@ func writeJSON(w http.ResponseWriter, v any) {
 	}
 }
 
+// isWebURL tells whether s is an http or https URL.
+func isWebURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
 // validateStream accepts http and https URLs only: the route is meant for
 // webradios, not for files on the player.
 func validateStream(req *streamRequest) error {
-	u, err := url.Parse(req.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if !isWebURL(req.URL) {
 		return errors.New("url must be an http or https URL")
 	}
 	return nil

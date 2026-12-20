@@ -193,6 +193,48 @@ func (s *Server) registerPlayerRoutes(p Player) {
 	)
 
 	s.mux.HandleFunc(
+		"GET /player/webradios",
+		func(w http.ResponseWriter, r *http.Request) {
+			list := p.State().Webradios
+			if list == nil {
+				writeError(w, state.ErrNoWebradios)
+				return
+			}
+			writeJSON(w, newWebradiosResponse(list))
+		},
+	)
+	s.mux.HandleFunc(
+		"POST /player/webradios",
+		withBody(validateWebradio, func(w http.ResponseWriter, r *http.Request, req *webradioRequest) {
+			saved, err := p.AddWebradio(req.webradio())
+			writeWebradio(w, saved, err, http.StatusCreated)
+		}),
+	)
+	s.mux.HandleFunc(
+		"PUT /player/webradios/{id}",
+		withBody(validateWebradio, func(w http.ResponseWriter, r *http.Request, req *webradioRequest) {
+			saved, err := p.UpdateWebradio(r.PathValue("id"), req.webradio())
+			writeWebradio(w, saved, err, http.StatusOK)
+		}),
+	)
+	s.mux.HandleFunc(
+		"DELETE /player/webradios/{id}",
+		func(w http.ResponseWriter, r *http.Request) {
+			if err := p.RemoveWebradio(r.PathValue("id")); err != nil {
+				writeError(w, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		},
+	)
+	s.mux.HandleFunc(
+		"POST /player/webradios/{id}/play",
+		func(w http.ResponseWriter, r *http.Request) {
+			handleActionError(w, p.PlayWebradio(r.PathValue("id")))
+		},
+	)
+
+	s.mux.HandleFunc(
 		"POST /player/stream/play",
 		withBody(validateStream, func(w http.ResponseWriter, r *http.Request, req *streamRequest) {
 			handleActionError(w, p.PlayURL(req.URL))
@@ -274,14 +316,30 @@ func handleActionError(w http.ResponseWriter, err error) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+// writeWebradio writes the webradio saved, with status, or the error.
+func writeWebradio(w http.ResponseWriter, saved state.Webradio, err error, status int) {
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	writeJSON(w, newWebradioResponse(saved))
+}
+
 // writeError writes err as plain text, with the HTTP status telling what
-// failed: 502 for MPD, 404 for an unknown mount or a song without cover, 409 for the disc drives.
+// failed: 502 for MPD, 404 for something unknown, a song without cover or the
+// webradios without their folder, 409 for the disc drives or a webradio saved
+// already.
 func writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, mpdplayer.ErrMPD):
 		http.Error(w, err.Error(), http.StatusBadGateway)
-	case errors.Is(err, mpdplayer.ErrUnknownMount), errors.Is(err, mpdplayer.ErrNoCover):
+	case errors.Is(err, mpdplayer.ErrUnknownMount), errors.Is(err, mpdplayer.ErrNoCover),
+		errors.Is(err, state.ErrUnknownWebradio), errors.Is(err, state.ErrNoWebradios):
 		http.Error(w, err.Error(), http.StatusNotFound)
+	case errors.Is(err, state.ErrWebradioExists):
+		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, detect.ErrNoDisc), errors.Is(err, detect.ErrSeveralDiscs),
 		errors.Is(err, detect.ErrNoDrive), errors.Is(err, detect.ErrSeveralDrives):
 		http.Error(w, err.Error(), http.StatusConflict)
@@ -322,13 +380,15 @@ func withMount(fn func(name string) error) http.HandlerFunc {
 // newStatusResponse is the status object, from a state holding the playback.
 func newStatusResponse(st state.State) statusResponse {
 	return statusResponse{
-		Playback: newPlaybackResponse(*st.Playback, st.Disc),
+		Playback: newPlaybackResponse(st),
 		Disc:     newDiscResponse(st.Disc),
 		Mounts:   newMountsResponse(st.Mounts),
 	}
 }
 
-func newPlaybackResponse(pb mpdplayer.Playback, disc *state.Disc) playbackResponse {
+// newPlaybackResponse is the playback of a state holding one.
+func newPlaybackResponse(st state.State) playbackResponse {
+	pb := *st.Playback
 	return playbackResponse{
 		At:       pb.At.UTC().Format(atLayout),
 		State:    pb.State,
@@ -343,17 +403,28 @@ func newPlaybackResponse(pb mpdplayer.Playback, disc *state.Disc) playbackRespon
 		Length:   pb.Length,
 		Elapsed:  pb.Elapsed,
 		Duration: pb.Duration,
-		Cover:    PlaybackCoverURL(pb, disc),
+		Cover:    PlaybackCoverURL(st),
 	}
 }
 
-// PlaybackCoverURL is the URL of the cover of the current song, relative to the
-// API root like DiscCoverURL: the cover of the disc for a disc, which MPD does not
-// know, nil for a stream. MPD is not asked whether the song has one, so the URL
-// may answer 404.
-func PlaybackCoverURL(pb mpdplayer.Playback, disc *state.Disc) *string {
-	if pb.Source == mpdplayer.SourceDisc && disc != nil {
-		return DiscCoverURL(disc)
+// PlaybackCoverURL is the URL of the cover of the current song of st, nil
+// without one. It is relative to the API root like DiscCoverURL: the cover of
+// the disc for a disc, which MPD does not know. A stream has the logo of its
+// webradio, an absolute URL. MPD is not asked whether a song has a cover, so the
+// URL may answer 404.
+func PlaybackCoverURL(st state.State) *string {
+	if st.Playback == nil {
+		return nil
+	}
+	pb := *st.Playback
+	switch pb.Source {
+	case mpdplayer.SourceDisc:
+		if st.Disc == nil {
+			return nil
+		}
+		return DiscCoverURL(st.Disc)
+	case mpdplayer.SourceStream:
+		return webradioLogo(st.Webradios, pb.URL)
 	}
 	version := songCoverVersion(pb)
 	if version == "" {
@@ -361,6 +432,18 @@ func PlaybackCoverURL(pb mpdplayer.Playback, disc *state.Disc) *string {
 	}
 	url := "player/cover?v=" + version
 	return &url
+}
+
+// webradioLogo is the URL of the logo of the webradio of the stream url, nil
+// without one. Another client may have written anything in the playlist, so
+// only an http or https URL is kept.
+func webradioLogo(webradios []state.Webradio, url string) *string {
+	for _, w := range webradios {
+		if w.URL == url && isWebURL(w.Image) {
+			return &w.Image
+		}
+	}
+	return nil
 }
 
 // songCoverVersion identifies the cover of the current song, "" when it is not

@@ -86,7 +86,7 @@ func newPlayerView(st state.State, now time.Time) playerView {
 		Stopped: pb.State == "stop",
 		Skip:    pb.Length > 1,
 	}
-	if cover := api.PlaybackCoverURL(*pb, st.Disc); cover != nil {
+	if cover := api.PlaybackCoverURL(st); cover != nil {
 		v.Cover = *cover
 	}
 	switch pb.Source {

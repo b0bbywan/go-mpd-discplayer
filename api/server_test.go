@@ -48,6 +48,26 @@ func (f *fakePlayer) State() state.State {
 	return f.state
 }
 
+func (f *fakePlayer) AddWebradio(w state.Webradio) (state.Webradio, error) {
+	f.calls = append(f.calls, "add_webradio "+w.Name+" "+w.URL)
+	return w, f.err
+}
+
+func (f *fakePlayer) UpdateWebradio(id string, w state.Webradio) (state.Webradio, error) {
+	f.calls = append(f.calls, "update_webradio "+id+" "+w.Name+" "+w.URL)
+	return w, f.err
+}
+
+func (f *fakePlayer) RemoveWebradio(id string) error {
+	f.calls = append(f.calls, "remove_webradio "+id)
+	return f.err
+}
+
+func (f *fakePlayer) PlayWebradio(id string) error {
+	f.calls = append(f.calls, "play_webradio "+id)
+	return f.err
+}
+
 func (f *fakePlayer) PlayMount(name string) error {
 	f.calls = append(f.calls, "play_mount "+name)
 	return f.err
@@ -451,6 +471,10 @@ func TestDiscCoverErrors(t *testing.T) {
 
 func TestPlaybackCoverURL(t *testing.T) {
 	disc := &state.Disc{ID: "9c0bf40c", CoverModTime: time.Unix(1, 0)}
+	webradios := []state.Webradio{
+		{URL: "https://radio.example/live", Image: "https://radio.example/logo.png"},
+		{URL: "https://other.example/live", Image: "logo.webp"},
+	}
 	song := mpdplayer.Playback{Source: mpdplayer.SourceLibrary, File: "a.flac", Modified: "2026-12-06T20:00:00Z"}
 	songURL := "player/cover?v=" + songCoverVersion(song)
 	tests := []struct {
@@ -464,13 +488,15 @@ func TestPlaybackCoverURL(t *testing.T) {
 		{"disc gone", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, nil, ""},
 		// The disc in the drive is not what plays
 		{"library", song, disc, songURL},
-		{"stream", mpdplayer.Playback{Source: mpdplayer.SourceStream, File: "https://radio.example/live"}, disc, ""},
+		{"webradio", mpdplayer.Playback{Source: mpdplayer.SourceStream, URL: "https://radio.example/live"}, disc, "https://radio.example/logo.png"},
+		{"webradio without a URL as logo", mpdplayer.Playback{Source: mpdplayer.SourceStream, URL: "https://other.example/live"}, disc, ""},
+		{"stream", mpdplayer.Playback{Source: mpdplayer.SourceStream, URL: "https://unknown.example/live"}, disc, ""},
 		{"no song", mpdplayer.Playback{State: "stop"}, disc, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ""
-			if url := PlaybackCoverURL(tt.pb, tt.disc); url != nil {
+			if url := PlaybackCoverURL(state.State{Playback: &tt.pb, Disc: tt.disc, Webradios: webradios}); url != nil {
 				got = *url
 			}
 			if got != tt.want {

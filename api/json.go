@@ -7,6 +7,10 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
+	"unicode"
+
+	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
 
 const maxRequestBodySize = 1 << 20 // 1 MB
@@ -64,12 +68,106 @@ func writeJSON(w http.ResponseWriter, v any) {
 	}
 }
 
+// webradioRequest is a webradio to save. Its fields are the ones of
+// webradioResponse but the id.
+type webradioRequest struct {
+	Name             string `json:"name"`
+	URL              string `json:"url"`
+	Genre            string `json:"genre"`
+	Image            string `json:"image"`
+	Homepage         string `json:"homepage"`
+	Country          string `json:"country"`
+	Region           string `json:"region"`
+	Language         string `json:"language"`
+	Description      string `json:"description"`
+	Codec            string `json:"codec"`
+	Bitrate          int    `json:"bitrate"`
+	RadioBrowserUUID string `json:"radiobrowser_uuid"`
+}
+
+// webradioResponse is a saved webradio, null standing for what is not known.
+// A webradio added by another client may have no name.
+type webradioResponse struct {
+	ID               string  `json:"id"`
+	Name             *string `json:"name"`
+	URL              string  `json:"url"`
+	Genre            *string `json:"genre"`
+	Image            *string `json:"image"`
+	Homepage         *string `json:"homepage"`
+	Country          *string `json:"country"`
+	Region           *string `json:"region"`
+	Language         *string `json:"language"`
+	Description      *string `json:"description"`
+	Codec            *string `json:"codec"`
+	Bitrate          *int    `json:"bitrate"`
+	RadioBrowserUUID *string `json:"radiobrowser_uuid"`
+}
+
+// isWebURL tells whether s is an http or https URL.
+func isWebURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
 // validateStream accepts http and https URLs only: the route is meant for
 // webradios, not for files on the player.
 func validateStream(req *streamRequest) error {
-	u, err := url.Parse(req.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if !isWebURL(req.URL) {
 		return errors.New("url must be an http or https URL")
 	}
 	return nil
+}
+
+// validateWebradio trims the fields of req and checks them. Each is written on
+// a line of the playlist, so none may hold a line break.
+func validateWebradio(req *webradioRequest) error {
+	for _, field := range []*string{
+		&req.Name, &req.URL, &req.Genre, &req.Image, &req.Homepage, &req.Country,
+		&req.Region, &req.Language, &req.Description, &req.Codec, &req.RadioBrowserUUID,
+	} {
+		*field = strings.TrimSpace(*field)
+		if strings.ContainsFunc(*field, unicode.IsControl) {
+			return errors.New("fields must not hold control characters")
+		}
+	}
+	switch {
+	case req.Name == "":
+		return errors.New("name is required")
+	case !isWebURL(req.URL):
+		return errors.New("url must be an http or https URL")
+	case req.Image != "" && !isWebURL(req.Image):
+		return errors.New("image must be an http or https URL")
+	case req.Homepage != "" && !isWebURL(req.Homepage):
+		return errors.New("homepage must be an http or https URL")
+	case req.Bitrate < 0:
+		return errors.New("bitrate must not be negative")
+	}
+	return nil
+}
+
+func (req *webradioRequest) webradio() state.Webradio {
+	return state.Webradio{
+		Name: req.Name, URL: req.URL, Genre: req.Genre, Image: req.Image, Homepage: req.Homepage,
+		Country: req.Country, Region: req.Region, Language: req.Language, Description: req.Description,
+		Codec: req.Codec, Bitrate: req.Bitrate, RadioBrowserUUID: req.RadioBrowserUUID,
+	}
+}
+
+func newWebradioResponse(w state.Webradio) webradioResponse {
+	return webradioResponse{
+		ID: w.ID(), Name: nonZero(w.Name), URL: w.URL, Genre: nonZero(w.Genre), Image: nonZero(w.Image),
+		Homepage: nonZero(w.Homepage), Country: nonZero(w.Country), Region: nonZero(w.Region),
+		Language: nonZero(w.Language), Description: nonZero(w.Description), Codec: nonZero(w.Codec),
+		Bitrate: nonZero(w.Bitrate), RadioBrowserUUID: nonZero(w.RadioBrowserUUID),
+	}
+}
+
+// newWebradiosResponse lists the webradios, as an empty list rather than null
+// when there is none.
+func newWebradiosResponse(list []state.Webradio) []webradioResponse {
+	res := make([]webradioResponse, 0, len(list))
+	for _, w := range list {
+		res = append(res, newWebradioResponse(w))
+	}
+	return res
 }

@@ -35,6 +35,7 @@
 - **USB Media Playback:** Monitors removable USB drives and plays media files on the MPD server. What is playing goes on until the MPD database holds the files of the drive.
 - **Disc Kept Across Restarts:** At startup, a disc already playing is read from the MPD queue, never from the drive, which would interrupt it. Any other disc is read from the drive, as is the disc while MPD cannot be reached yet. Its id is kept with its drive in `$XDG_RUNTIME_DIR/mpd-discplayer/disc.json` for MPD before 0.24, which does not tell the CUE file it loaded.
 - **Removal at Any Time:** A disc or a USB drive removed while it is being added, during the metadata lookup or the MPD database update, is dropped at once, and what was playing goes on.
+- **Web UI:** Shows what is playing and controls the discs, the USB drives and the streams from a browser.
 - **Robust Reconnection Logic:** Automatically reconnects to the MPD server if the connection is lost.
 - **Flexible Configuration:** Supports configuration via YAML files or environment variables.
 - **Audio Notifications:** Plays sound notifications for device events (insertion, removal) and critical errors.
@@ -170,6 +171,11 @@ The `mount` commands only see USB storages mounted by MPD, with `MountConfig: mp
 
 The options `--play`, `--stop` and `--eject` of previous versions still work but are deprecated: use `disc play`, `disc clear` and `disc eject` instead.
 
+### Web UI
+When the web API is enabled (see [Web API Options](#web-api-options)), the daemon serves a page at its root, http://127.0.0.1:8019/ by default. It shows the current song with its cover, full screen on a click, the disc and the USB storages mounted in MPD, kept up to date as they change, and plays, pauses, skips, stops and ejects them. It also plays the URL of a stream. With the `symlink` mount method, the USB drives are not listed.
+
+Behind a reverse proxy, serve it from the Unix socket. When it is under a path, the proxy has to remove that path from the requests and to send it in `X-Forwarded-Prefix`, which is ignored on the TCP port. `GET /events`, a stream the page stays connected to, must not be buffered.
+
 ### Web API
 When enabled (see [Web API Options](#web-api-options)), the daemon exposes the same actions over HTTP. Like the commands without `--device`, the API finds the drive holding the disc:
 
@@ -233,7 +239,7 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
 - `source`: where the current song comes from: `disc`, `mount` (its name in `mount`), `stream` (its URL in `url`, the station name in `name` when the webradio sends one) or `library`.
 - `position`: position of the current song in the queue, from 1; `length`: number of songs in the queue.
 - `elapsed` and `duration` are in seconds; `duration` is `null` for a stream, and for the first seconds of a disc while the drive spins up.
-- `cover`: URL of the cover of the current song, relative to the root of the API: the one of `disc` for a disc, `GET /player/cover` for a song of a USB storage or of the library, `null` for a stream. The daemon reads the cover when it is asked for, the picture embedded in the file or else the image MPD finds in its folder, such as `cover.jpg`: the URL answers `404` when the song has none, or is no longer the current one. It changes with the song: asked with its `v` parameter, the cover can be cached for a day.
+- `cover`: URL of the cover of the current song, relative to the root of the API: the one of `disc` for a disc, `GET /player/cover` for a song of a USB storage or of the library, `null` for a stream. The daemon reads the cover when it is asked for, the picture embedded in the file or else the image MPD finds in its folder, such as `cover.jpg`: the URL answers `404` when the song has none, or is no longer the current one. It changes with the song: asked with its `v` parameter, the cover can be cached for a day, and its absence for 5 minutes.
 - A field is `null` when there is no current song, or when the tag is missing.
 
 `disc`, `null` without an audio disc in a drive:
@@ -417,8 +423,8 @@ Note: Ensure that the `usb_label` matches the label of the USB device. For audio
 - **SoundsLocation**: `"/usr/local/share/mpd-discplayer"` *(default)*. No default sounds are provided at the moment. Notifications expect `in.pcm`, `out.pcm` and `error.pcm` to be present in the specified folder or notifications will be disabled.
 
 #### Web API Options
-The web API is disabled by default. Under the `API` key:
-- **Enabled**: `false` *(default)*. Set to `true` to start the web API with the daemon.
+The web API and the web UI are disabled by default. Under the `API` key:
+- **Enabled**: `false` *(default)*. Set to `true` to start the web API and the web UI with the daemon. Neither has authentication: whoever reaches the listener controls the playback.
 - **Bind**: `"127.0.0.1"` *(default)*. Address of the TCP listener, `"0.0.0.0"` to listen on all interfaces.
 - **Port**: `8019` *(default)*. Port of the TCP listener, `0` disables it.
 - **Socket**: `""` *(default, none)*. Unix socket to serve on too, for a reverse proxy running as the same user. A socket left behind by a previous run is replaced.

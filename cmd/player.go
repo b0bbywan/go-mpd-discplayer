@@ -45,6 +45,7 @@ type playerClient interface {
 	Playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error)
 	Watch(ctx context.Context, w mpdplayer.Watch)
 	QueuedDisc() (mpdplayer.QueuedDisc, error)
+	SongCover(uri string) ([]byte, error)
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()
@@ -305,6 +306,15 @@ func (p *Player) playback(mounts []mpdplayer.Mount) (mpdplayer.Playback, error) 
 		return mpdplayer.Playback{}, fmt.Errorf("error reading status: %w", err)
 	}
 	return pb, nil
+}
+
+// SongCover reads the cover of the song at uri in MPD.
+func (p *Player) SongCover(uri string) ([]byte, error) {
+	cover, err := p.Client.SongCover(uri)
+	if err != nil {
+		return nil, fmt.Errorf("error reading cover: %w", err)
+	}
+	return cover, nil
 }
 
 // PlayMount replaces the queue with the files of the USB storage mounted as

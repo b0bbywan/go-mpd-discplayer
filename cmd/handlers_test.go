@@ -84,6 +84,10 @@ func (c *fakeClient) QueuedDisc() (mpdplayer.QueuedDisc, error) {
 	return c.queued, c.record("QueuedDisc", "")
 }
 
+func (c *fakeClient) SongCover(uri string) ([]byte, error) {
+	return []byte("image"), c.record("SongCover", uri)
+}
+
 // Watch returns at once, the tests calling the watch themselves.
 func (c *fakeClient) Watch(context.Context, mpdplayer.Watch) {}
 

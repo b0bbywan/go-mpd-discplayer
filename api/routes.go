@@ -1,13 +1,18 @@
 package api
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
+	"time"
 
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
@@ -45,6 +50,7 @@ type playbackResponse struct {
 	Length   int      `json:"length"`
 	Elapsed  *float64 `json:"elapsed"`
 	Duration *float64 `json:"duration"`
+	Cover    *string  `json:"cover"`
 }
 
 // discResponse is the disc in the drive, null standing for what is not known:
@@ -76,6 +82,28 @@ func (s *Server) registerPlayerRoutes(p Player) {
 				return
 			}
 			writeJSON(w, newStatusResponse(st))
+		},
+	)
+	s.mux.HandleFunc(
+		"GET /player/cover",
+		func(w http.ResponseWriter, r *http.Request) {
+			st := p.State()
+			if st.Playback == nil {
+				writeError(w, errNoPlayback)
+				return
+			}
+			version := songCoverVersion(*st.Playback)
+			v := r.URL.Query().Get("v")
+			if version == "" || (v != "" && v != version) {
+				http.NotFound(w, r)
+				return
+			}
+			cover, err := p.SongCover(st.Playback.File)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			serveSongCover(w, r, cover)
 		},
 	)
 	s.mux.HandleFunc(
@@ -178,6 +206,26 @@ func serveCover(w http.ResponseWriter, r *http.Request, path string) {
 	http.ServeContent(w, r, filepath.Base(path), info.ModTime(), f)
 }
 
+// serveSongCover serves cover, read from the current song. Asked with the
+// version the status gives, it is cached for a day only: replacing the image of
+// the folder does not change its URL. The file comes from the user, so anything
+// but an image is left out.
+func serveSongCover(w http.ResponseWriter, r *http.Request, cover []byte) {
+	contentType := http.DetectContentType(cover)
+	if !strings.HasPrefix(contentType, "image/") {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.URL.Query().Has("v") {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(cover))
+}
+
 // handleFileError answers 404 for a missing file, 500 otherwise.
 func handleFileError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, fs.ErrNotExist) {
@@ -197,12 +245,12 @@ func handleActionError(w http.ResponseWriter, err error) {
 }
 
 // writeError writes err as plain text, with the HTTP status telling what
-// failed: 502 for MPD, 404 for an unknown mount, 409 for the disc drives.
+// failed: 502 for MPD, 404 for an unknown mount or a song without cover, 409 for the disc drives.
 func writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, mpdplayer.ErrMPD):
 		http.Error(w, err.Error(), http.StatusBadGateway)
-	case errors.Is(err, mpdplayer.ErrUnknownMount):
+	case errors.Is(err, mpdplayer.ErrUnknownMount), errors.Is(err, mpdplayer.ErrNoCover):
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, detect.ErrNoDisc), errors.Is(err, detect.ErrSeveralDiscs),
 		errors.Is(err, detect.ErrNoDrive), errors.Is(err, detect.ErrSeveralDrives):
@@ -244,13 +292,13 @@ func withMount(fn func(name string) error) http.HandlerFunc {
 // newStatusResponse is the status object, from a state holding the playback.
 func newStatusResponse(st state.State) statusResponse {
 	return statusResponse{
-		Playback: newPlaybackResponse(*st.Playback),
+		Playback: newPlaybackResponse(*st.Playback, st.Disc),
 		Disc:     newDiscResponse(st.Disc),
 		Mounts:   newMountsResponse(st.Mounts),
 	}
 }
 
-func newPlaybackResponse(pb mpdplayer.Playback) playbackResponse {
+func newPlaybackResponse(pb mpdplayer.Playback, disc *state.Disc) playbackResponse {
 	return playbackResponse{
 		At:       pb.At.UTC().Format(atLayout),
 		State:    pb.State,
@@ -265,7 +313,36 @@ func newPlaybackResponse(pb mpdplayer.Playback) playbackResponse {
 		Length:   pb.Length,
 		Elapsed:  pb.Elapsed,
 		Duration: pb.Duration,
+		Cover:    playbackCoverURL(pb, disc),
 	}
+}
+
+// playbackCoverURL is the URL of the cover of the current song, relative to the
+// API root like coverURL: the cover of the disc for a disc, which MPD does not
+// know, nil for a stream. MPD is not asked whether the song has one, so the URL
+// may answer 404.
+func playbackCoverURL(pb mpdplayer.Playback, disc *state.Disc) *string {
+	if pb.Source == mpdplayer.SourceDisc && disc != nil {
+		return coverURL(disc)
+	}
+	version := songCoverVersion(pb)
+	if version == "" {
+		return nil
+	}
+	url := "player/cover?v=" + version
+	return &url
+}
+
+// songCoverVersion identifies the cover of the current song, "" when it is not
+// a file of the library or of a USB storage. The modification time tells apart
+// two storages with the same name and paths.
+func songCoverVersion(pb mpdplayer.Playback) string {
+	if pb.Source != mpdplayer.SourceMount && pb.Source != mpdplayer.SourceLibrary {
+		return ""
+	}
+	h := fnv.New64a()
+	_, _ = io.WriteString(h, pb.File+"\x00"+pb.Modified)
+	return fmt.Sprintf("%016x", h.Sum64())
 }
 
 func newDiscResponse(disc *state.Disc) *discResponse {

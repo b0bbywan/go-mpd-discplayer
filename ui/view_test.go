@@ -101,3 +101,27 @@ func TestPlayingState(t *testing.T) {
 		}
 	}
 }
+
+func TestWebradiosView(t *testing.T) {
+	fip := state.Webradio{URL: "https://radio.example/fip", Name: "FIP", Country: "France", Genre: "Jazz", Image: "https://radio.example/fip.png"}
+	other := state.Webradio{URL: "http://added.example/live", Image: "fip.webp"}
+	st := state.State{
+		Playback:  &mpdplayer.Playback{State: "pause", Source: mpdplayer.SourceStream, URL: fip.URL, Name: "FIP - the stream"},
+		Webradios: []state.Webradio{fip, other},
+	}
+	want := webradiosView{Available: true, Webradios: []webradioView{
+		{ID: fip.ID(), Name: "FIP", URL: fip.URL, Image: fip.Image, Details: "France · Jazz", Playing: "pause"},
+		// Added by another client: no name, a logo that is not a URL
+		{ID: other.ID(), Name: "added.example", URL: other.URL},
+	}}
+	if got := newWebradiosView(st); !reflect.DeepEqual(got, want) {
+		t.Errorf("newWebradiosView() = %+v, want %+v", got, want)
+	}
+	// The name saved, not the one the stream sends
+	if got := newPlayerView(st, time.Now()); got.Title != "FIP" || got.Cover != fip.Image {
+		t.Errorf("player title %q, cover %q, want the name and logo of the webradio", got.Title, got.Cover)
+	}
+	if got := newWebradiosView(state.State{}); got.Available {
+		t.Error("webradios available without their playlist")
+	}
+}

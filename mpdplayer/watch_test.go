@@ -25,6 +25,7 @@ func TestWatch(t *testing.T) {
 			PlaybackChanged:  func() { events <- "playback" },
 			PlaybackStarting: func() bool { return false },
 			MountsChanged:    func() { events <- "mounts" },
+			PlaylistsChanged: func() { events <- "playlists" },
 			Disconnected:     func(error) { events <- "disconnected" },
 		})
 	}()
@@ -46,6 +47,9 @@ func TestWatch(t *testing.T) {
 	// A mount by any client, mpc or the CLI of another process
 	f.changed <- "mount"
 	expect("mounts")
+	// A playlist saved or edited by a client
+	f.changed <- "stored_playlist"
+	expect("playlists")
 
 	// MPD restarts: the watch tells it and connects again
 	f.dropConns()
@@ -66,7 +70,7 @@ func TestWatch(t *testing.T) {
 	default:
 	}
 	for _, cmd := range f.sent() {
-		if cmd != "idle player playlist mount" {
+		if cmd != "idle player playlist mount stored_playlist" {
 			t.Errorf("sent %q, want only idle on the watched subsystems", cmd)
 		}
 	}

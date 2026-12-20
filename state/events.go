@@ -6,9 +6,10 @@ import "sync"
 type Event string
 
 const (
-	DiscChanged     Event = "disc"
-	MountsChanged   Event = "mounts"
-	PlaybackChanged Event = "playback"
+	DiscChanged      Event = "disc"
+	MountsChanged    Event = "mounts"
+	PlaybackChanged  Event = "playback"
+	WebradiosChanged Event = "webradios"
 )
 
 // Subscriber receives the events of a Store. It keeps those not taken yet,

@@ -57,11 +57,14 @@ func (c *fakeClient) StartUSBPlayback(_ context.Context, label string) error {
 	return c.record("StartUSBPlayback", label)
 }
 func (c *fakeClient) StartPlayback(uri string) error { return c.record("StartPlayback", uri) }
-func (c *fakeClient) Play() error                    { return c.record("Play", "") }
-func (c *fakeClient) Pause() error                   { return c.record("Pause", "") }
-func (c *fakeClient) Next() error                    { return c.record("Next", "") }
-func (c *fakeClient) Previous() error                { return c.record("Previous", "") }
-func (c *fakeClient) Stop() error                    { return c.record("Stop", "") }
+func (c *fakeClient) StartPlaylistEntry(name string, pos int) error {
+	return c.record("StartPlaylistEntry", fmt.Sprintf("%s %d", name, pos))
+}
+func (c *fakeClient) Play() error     { return c.record("Play", "") }
+func (c *fakeClient) Pause() error    { return c.record("Pause", "") }
+func (c *fakeClient) Next() error     { return c.record("Next", "") }
+func (c *fakeClient) Previous() error { return c.record("Previous", "") }
+func (c *fakeClient) Stop() error     { return c.record("Stop", "") }
 func (c *fakeClient) StopIfPlaying(prefixes ...string) error {
 	return c.record("StopIfPlaying", strings.Join(prefixes, " "))
 }

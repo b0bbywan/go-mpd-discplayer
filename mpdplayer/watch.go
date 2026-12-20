@@ -9,12 +9,16 @@ import (
 	"github.com/fhs/gompd/v2/mpd"
 )
 
-// mountSubsystem is the MPD subsystem of the mounts.
-const mountSubsystem = "mount"
+// mountSubsystem and playlistsSubsystem are the MPD subsystems of the mounts
+// and of the playlists.
+const (
+	mountSubsystem     = "mount"
+	playlistsSubsystem = "stored_playlist"
+)
 
 // watchedSubsystems are the MPD subsystems watched: the playback depends on
 // the player state and current song, and the queue; the mounts on mount.
-var watchedSubsystems = []string{"player", "playlist", mountSubsystem}
+var watchedSubsystems = []string{"player", "playlist", mountSubsystem, playlistsSubsystem}
 
 // startingInterval is the wait between two reads of a song yet to start.
 const startingInterval = time.Second
@@ -40,6 +44,9 @@ type Watch struct {
 	// MountsChanged is called each time a storage is mounted or unmounted in
 	// MPD, by any client.
 	MountsChanged func()
+	// PlaylistsChanged is called each time a client changes a playlist
+	// through MPD. A playlist file written by another program is not told.
+	PlaylistsChanged func()
 	// Disconnected is called when the connection to MPD is lost.
 	Disconnected func(err error)
 }
@@ -100,9 +107,12 @@ func (rc *ReconnectingMPDClient) watchOnce(ctx context.Context, w Watch) (bool, 
 				// Only Close closes the channels: not expected while watching
 				return true, errWatchClosed
 			}
-			if subsystem == mountSubsystem {
+			switch subsystem {
+			case mountSubsystem:
 				w.MountsChanged()
-			} else {
+			case playlistsSubsystem:
+				w.PlaylistsChanged()
+			default:
 				w.PlaybackChanged()
 			}
 		case err := <-watcher.Error:

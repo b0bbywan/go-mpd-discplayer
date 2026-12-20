@@ -52,6 +52,10 @@ type Tuner struct {
 	// and ejects a disc while the device events are handled. It is held until
 	// the disc is resolved, so cancel its add before waiting for it.
 	discMu sync.Mutex
+
+	// webradiosMu makes the changes of the webradio playlist go one at a time,
+	// each reading it, then writing it.
+	webradiosMu sync.Mutex
 }
 
 // The API drives the Tuner. Each action is written out, so that none reaches
@@ -74,6 +78,7 @@ func NewTuner(ctx context.Context, cancel context.CancelFunc, player *Player) *T
 // Start runs the scheduler and the device detection.
 func (t *Tuner) Start() {
 	t.player.StartScheduler()
+	t.refreshWebradios()
 
 	t.wg.Add(1)
 	go func() {
@@ -232,6 +237,8 @@ func (t *Tuner) mpdWatch() mpdplayer.Watch {
 		},
 		// Mounted or unmounted by another client: the CLI, mpc
 		MountsChanged: refreshAll,
+		// The webradios may have been changed by another client
+		PlaylistsChanged: t.refreshWebradios,
 		Disconnected: func(err error) {
 			log.Printf("warning: lost the connection to MPD: %v", err)
 			t.setPlayback(nil)

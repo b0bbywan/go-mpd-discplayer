@@ -1,5 +1,5 @@
 // Package state holds what the tuner knows: the disc in the drive, the USB
-// storages mounted in MPD and the playback MPD reports.
+// storages mounted in MPD, the playback MPD reports and the webradios saved.
 package state
 
 import (
@@ -43,6 +43,9 @@ type State struct {
 	Disc     *Disc // nil without an audio disc in the drive
 	Mounts   []mpdplayer.Mount
 	Playback *mpdplayer.Playback // nil while MPD cannot be reached
+	// Webradios are the ones of the webradio playlist, nil when its folder is
+	// unknown.
+	Webradios []Webradio
 }
 
 // Store holds the current State and tells its subscribers of each change.
@@ -75,6 +78,11 @@ func (s *Store) SetMounts(mounts []mpdplayer.Mount) {
 // SetPlayback replaces the playback, nil while MPD cannot be reached.
 func (s *Store) SetPlayback(pb *mpdplayer.Playback) {
 	s.update(PlaybackChanged, func(st *State) { st.Playback = pb })
+}
+
+// SetWebradios replaces the webradios.
+func (s *Store) SetWebradios(list []Webradio) {
+	s.update(WebradiosChanged, func(st *State) { st.Webradios = list })
 }
 
 // update applies change to a copy of the state, then publishes event once the

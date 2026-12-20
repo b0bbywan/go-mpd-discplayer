@@ -30,18 +30,18 @@ var (
 // its #EXTINF, written in the order of the struct, in the format of WebradioDB
 // and myMPD: MPD keeps the name of #EXTINF and skips them.
 type Webradio struct {
-	URL              string
-	Name             string
-	Genre            string `m3u:"EXTGENRE"`
-	Image            string `m3u:"EXTIMG"` // URL of its logo
-	Homepage         string `m3u:"HOMEPAGE"`
-	Country          string `m3u:"COUNTRY"`
-	Region           string `m3u:"REGION"`
-	Language         string `m3u:"LANGUAGE"`
-	Description      string `m3u:"DESCRIPTION"`
-	Codec            string `m3u:"CODEC"`
-	RadioBrowserUUID string `m3u:"RADIOBROWSERUUID"`
-	Bitrate          int    `m3u:"BITRATE"` // kbit/s, 0 when unknown
+	URL              string `json:"url"`
+	Name             string `json:"name"`
+	Genre            string `json:"genre" m3u:"EXTGENRE"`
+	Image            string `json:"image" m3u:"EXTIMG"` // URL of its logo
+	Homepage         string `json:"homepage" m3u:"HOMEPAGE"`
+	Country          string `json:"country" m3u:"COUNTRY"`
+	Region           string `json:"region" m3u:"REGION"`
+	Language         string `json:"language" m3u:"LANGUAGE"`
+	Description      string `json:"description" m3u:"DESCRIPTION"`
+	Codec            string `json:"codec" m3u:"CODEC"`
+	RadioBrowserUUID string `json:"radiobrowser_uuid" m3u:"RADIOBROWSERUUID"`
+	Bitrate          int    `json:"bitrate" m3u:"BITRATE"` // kbit/s, 0 when unknown
 
 	// other lines of the playlist about it, written by another client, kept
 	other []string

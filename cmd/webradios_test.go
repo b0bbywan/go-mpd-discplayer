@@ -66,6 +66,23 @@ func TestWebradios(t *testing.T) {
 	}
 	assertWebradios(t, tu, renamed, radioB)
 
+	withLogo := renamed
+	withLogo.Image = "https://a.example/logo"
+	setLogo := func(w state.Webradio) (state.Webradio, error) { w.Image = withLogo.Image; return w, nil }
+	if got, err := tu.PatchWebradio(renamed.ID(), setLogo); err != nil || !reflect.DeepEqual(got, withLogo) {
+		t.Errorf("PatchWebradio() = %+v, %v, want %+v", got, err, withLogo)
+	}
+	assertWebradios(t, tu, withLogo, radioB)
+	errRefused := errors.New("refused")
+	refuse := func(w state.Webradio) (state.Webradio, error) { w.Name = "Refused"; return w, errRefused }
+	if _, err := tu.PatchWebradio(renamed.ID(), refuse); !errors.Is(err, errRefused) {
+		t.Errorf("PatchWebradio() refused: error = %v, want errRefused", err)
+	}
+	assertWebradios(t, tu, withLogo, radioB)
+	if _, err := tu.PatchWebradio("nope", setLogo); !errors.Is(err, state.ErrUnknownWebradio) {
+		t.Errorf("PatchWebradio() of an unknown id: error = %v, want ErrUnknownWebradio", err)
+	}
+
 	if err := tu.PlayWebradio(radioB.ID()); err != nil {
 		t.Fatal(err)
 	}

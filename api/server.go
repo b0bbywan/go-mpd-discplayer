@@ -30,13 +30,19 @@ type Player interface {
 
 	PlayURL(url string) error // play a stream
 
+	AddWebradio(w state.Webradio) (state.Webradio, error)                                       // save a webradio, wrapping state.ErrWebradioExists for its URL saved already
+	UpdateWebradio(id string, w state.Webradio) (state.Webradio, error)                         // replace the webradio id with w
+	PatchWebradio(id string, apply func(state.Webradio) state.Webradio) (state.Webradio, error) // change the webradio id as apply does
+	RemoveWebradio(id string) error                                                             // remove the webradio id
+	PlayWebradio(id string) error                                                               // play the webradio id
+
 	Play() error     // resume playback, or start the queue again after a stop
 	Pause() error    // pause playback, whatever is playing
 	Next() error     // play the next song of the queue
 	Previous() error // play the previous song of the queue
 	Stop() error     // stop playback, whatever is playing
 
-	State() state.State // the disc in the drive, the USB storages mounted in MPD and the playback
+	State() state.State // the disc in the drive, the USB storages mounted in MPD, the playback and the webradios
 
 	DiscCover(id string) (string, error)  // path of the cached cover of the disc id, wrapping fs.ErrNotExist without one
 	SongCover(uri string) ([]byte, error) // cover of the song at uri in MPD, wrapping mpdplayer.ErrNoCover without one
@@ -176,7 +182,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 		}
 
 		if r.Method == http.MethodOptions {
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 			w.WriteHeader(http.StatusNoContent)
 			return

@@ -33,7 +33,8 @@ type Player interface {
 
 	State() state.State // the disc in the drive, the USB storages mounted in MPD and the playback
 
-	DiscCover(id string) (string, error) // path of the cached cover of the disc id, wrapping fs.ErrNotExist without one
+	DiscCover(id string) (string, error)  // path of the cached cover of the disc id, wrapping fs.ErrNotExist without one
+	SongCover(uri string) ([]byte, error) // cover of the song at uri in MPD, wrapping mpdplayer.ErrNoCover without one
 }
 
 type Config struct {

@@ -28,6 +28,14 @@ type fakePlayer struct {
 	// coverPath and coverErr are what DiscCover returns
 	coverPath string
 	coverErr  error
+	// songCover and songCoverErr are what SongCover returns
+	songCover    []byte
+	songCoverErr error
+}
+
+func (f *fakePlayer) SongCover(uri string) ([]byte, error) {
+	f.calls = append(f.calls, "song_cover "+uri)
+	return f.songCover, f.songCoverErr
 }
 
 func (f *fakePlayer) DiscCover(id string) (string, error) {
@@ -249,6 +257,7 @@ func TestStatus(t *testing.T) {
 	// Read on a +01:00 clock, reported in UTC
 	at := time.Date(2026, 12, 6, 22, 4, 5, 123456789, time.FixedZone("CET", 3600))
 	const noDisc = `"disc":null,`
+	mountCover := songCoverVersion(mpdplayer.Playback{Source: mpdplayer.SourceMount, File: "MUSIC/a.flac", Modified: "2026-12-06T20:00:00Z"})
 	tests := []struct {
 		name  string
 		state state.State
@@ -263,31 +272,31 @@ func TestStatus(t *testing.T) {
 			Album: "Reprise des negociations", Artist: "Benabar", Date: "2005", Genre: "Chanson",
 			Tracks: []string{"Le diner", "Bruxelles"},
 		}}, `{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"play","source":"disc","mount":null,"title":"Bruxelles","artist":"Benabar",` +
-			`"album":"Reprise des negociations","name":null,"url":null,"position":2,"length":2,"elapsed":102.3,"duration":224},` +
+			`"album":"Reprise des negociations","name":null,"url":null,"position":2,"length":2,"elapsed":102.3,"duration":224,"cover":null},` +
 			`"disc":{"id":"9c0bf40c","device":"/dev/sr0","status":"ready","album":"Reprise des negociations","artist":"Benabar",` +
 			`"date":"2005","genre":"Chanson","tracks":["Le diner","Bruxelles"],"cover":null},` +
 			`"mounts":[{"name":"MUSIC","storage":"udisks://by-uuid-3A4F-1C2B"}]}`},
 		{"disc resolving", state.State{Playback: &mpdplayer.Playback{At: at, State: "stop"},
 			Disc: &state.Disc{Device: "/dev/sr0", Status: state.Resolving}},
 			`{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"stop","source":null,"mount":null,"title":null,"artist":null,` +
-				`"album":null,"name":null,"url":null,"position":null,"length":0,"elapsed":null,"duration":null},` +
+				`"album":null,"name":null,"url":null,"position":null,"length":0,"elapsed":null,"duration":null,"cover":null},` +
 				`"disc":{"id":null,"device":"/dev/sr0","status":"resolving","album":null,"artist":null,` +
 				`"date":null,"genre":null,"tracks":null,"cover":null},"mounts":[]}`},
 		{"mount", state.State{Mounts: usb, Playback: &mpdplayer.Playback{
 			At: at, State: "pause", Source: mpdplayer.SourceMount, Mount: "MUSIC",
-			Position: 1, Length: 1, Elapsed: ptr(0), Duration: ptr(60),
+			File: "MUSIC/a.flac", Modified: "2026-12-06T20:00:00Z", Position: 1, Length: 1, Elapsed: ptr(0), Duration: ptr(60),
 		}}, `{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"pause","source":"mount","mount":"MUSIC","title":null,"artist":null,` +
-			`"album":null,"name":null,"url":null,"position":1,"length":1,"elapsed":0,"duration":60},` + noDisc +
+			`"album":null,"name":null,"url":null,"position":1,"length":1,"elapsed":0,"duration":60,"cover":"player/cover?v=` + mountCover + `"},` + noDisc +
 			`"mounts":[{"name":"MUSIC","storage":"udisks://by-uuid-3A4F-1C2B"}]}`},
 		{"stream", state.State{Playback: &mpdplayer.Playback{
 			At: at, State: "play", Source: mpdplayer.SourceStream, URL: "https://radio.example/live",
 			Title: "Live", Name: "Radio", Position: 1, Length: 1, Elapsed: ptr(12),
 		}}, `{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"play","source":"stream","mount":null,"title":"Live","artist":null,` +
-			`"album":null,"name":"Radio","url":"https://radio.example/live","position":1,"length":1,"elapsed":12,"duration":null},` + noDisc +
+			`"album":null,"name":"Radio","url":"https://radio.example/live","position":1,"length":1,"elapsed":12,"duration":null,"cover":null},` + noDisc +
 			`"mounts":[]}`},
 		{"stopped", state.State{Playback: &mpdplayer.Playback{At: at, State: "stop"}},
 			`{"playback":{"at":"2026-12-06T21:04:05.123Z","state":"stop","source":null,"mount":null,"title":null,"artist":null,` +
-				`"album":null,"name":null,"url":null,"position":null,"length":0,"elapsed":null,"duration":null},` + noDisc +
+				`"album":null,"name":null,"url":null,"position":null,"length":0,"elapsed":null,"duration":null,"cover":null},` + noDisc +
 				`"mounts":[]}`},
 	}
 	for _, tt := range tests {
@@ -411,6 +420,101 @@ func TestDiscCoverErrors(t *testing.T) {
 			}
 			if called := len(tt.player.calls) > 0; called != tt.wantCall {
 				t.Errorf("calls = %v, want a call: %v", tt.player.calls, tt.wantCall)
+			}
+		})
+	}
+}
+
+func TestPlaybackCoverURL(t *testing.T) {
+	disc := &state.Disc{ID: "9c0bf40c", CoverModTime: time.Unix(1, 0)}
+	song := mpdplayer.Playback{Source: mpdplayer.SourceLibrary, File: "a.flac", Modified: "2026-12-06T20:00:00Z"}
+	songURL := "player/cover?v=" + songCoverVersion(song)
+	tests := []struct {
+		name string
+		pb   mpdplayer.Playback
+		disc *state.Disc
+		want string
+	}{
+		{"disc", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, disc, *coverURL(disc)},
+		{"disc without cover", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, &state.Disc{}, ""},
+		{"disc gone", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, nil, ""},
+		// The disc in the drive is not what plays
+		{"library", song, disc, songURL},
+		{"stream", mpdplayer.Playback{Source: mpdplayer.SourceStream, File: "https://radio.example/live"}, disc, ""},
+		{"no song", mpdplayer.Playback{State: "stop"}, disc, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ""
+			if url := playbackCoverURL(tt.pb, tt.disc); url != nil {
+				got = *url
+			}
+			if got != tt.want {
+				t.Errorf("playbackCoverURL() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSongCoverVersion(t *testing.T) {
+	song := mpdplayer.Playback{Source: mpdplayer.SourceMount, File: "MUSIC/a.flac", Modified: "2026-12-06T20:00:00Z"}
+	other, modified := song, song
+	other.File, modified.Modified = "MUSIC/b.flac", "2026-12-07T20:00:00Z"
+	seen := map[string]bool{}
+	for _, pb := range []mpdplayer.Playback{song, other, modified} {
+		seen[songCoverVersion(pb)] = true
+	}
+	if len(seen) != 3 {
+		t.Errorf("versions = %v, want one per song and modification", seen)
+	}
+}
+
+func TestSongCover(t *testing.T) {
+	const jpeg = "\xff\xd8\xff\xe0"
+	song := mpdplayer.Playback{Source: mpdplayer.SourceMount, File: "MUSIC/a.flac"}
+	version := songCoverVersion(song)
+	tests := []struct {
+		name         string
+		query        string
+		playback     *mpdplayer.Playback
+		cover        string
+		err          error
+		want         int
+		cacheControl string
+		wantCall     bool
+	}{
+		{"versioned", "?v=" + version, &song, jpeg, nil, http.StatusOK, "public, max-age=86400", true},
+		{"not versioned", "", &song, jpeg, nil, http.StatusOK, "no-cache", true},
+		{"no cover", "?v=" + version, &song, "", fmt.Errorf("a: %w", mpdplayer.ErrNoCover), http.StatusNotFound, "", true},
+		{"MPD error", "?v=" + version, &song, "", mpdplayer.ErrMPD, http.StatusBadGateway, "", true},
+		{"not an image", "?v=" + version, &song, "<html><script>", nil, http.StatusNotFound, "", true},
+		// Cached as the cover of the song it was asked for
+		{"another song since", "?v=0123456789abcdef", &song, jpeg, nil, http.StatusNotFound, "", false},
+		{"stream", "", &mpdplayer.Playback{Source: mpdplayer.SourceStream, File: "http://radio/"}, jpeg, nil, http.StatusNotFound, "", false},
+		{"no song", "", &mpdplayer.Playback{State: "stop"}, jpeg, nil, http.StatusNotFound, "", false},
+		{"no connection to MPD", "", nil, jpeg, nil, http.StatusBadGateway, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			player := &fakePlayer{state: state.State{Playback: tt.playback}, songCover: []byte(tt.cover), songCoverErr: tt.err}
+			rec := serve(t, player, http.MethodGet, "/player/cover"+tt.query, nil)
+			if rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.want)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != tt.cacheControl {
+				t.Errorf("Cache-Control = %q, want %q", got, tt.cacheControl)
+			}
+			if called := reflect.DeepEqual(player.calls, []string{"state", "song_cover MUSIC/a.flac"}); called != tt.wantCall {
+				t.Errorf("calls = %v, want the cover read: %v", player.calls, tt.wantCall)
+			}
+			if tt.want != http.StatusOK {
+				return
+			}
+			if got := rec.Body.String(); got != tt.cover {
+				t.Errorf("body = %q, want the cover", got)
+			}
+			if got := rec.Header().Get("Content-Type"); got != "image/jpeg" {
+				t.Errorf("Content-Type = %q, want image/jpeg", got)
 			}
 		})
 	}

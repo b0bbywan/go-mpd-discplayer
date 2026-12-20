@@ -99,6 +99,10 @@ func (s *Server) registerPlayerRoutes(p Player) {
 				return
 			}
 			cover, err := p.SongCover(st.Playback.File)
+			if errors.Is(err, mpdplayer.ErrNoCover) {
+				noSongCover(w, r)
+				return
+			}
 			if err != nil {
 				writeError(w, err)
 				return
@@ -229,7 +233,7 @@ func serveCover(w http.ResponseWriter, r *http.Request, path string) {
 func serveSongCover(w http.ResponseWriter, r *http.Request, cover []byte) {
 	contentType := http.DetectContentType(cover)
 	if !strings.HasPrefix(contentType, "image/") {
-		http.NotFound(w, r)
+		noSongCover(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
@@ -240,6 +244,16 @@ func serveSongCover(w http.ResponseWriter, r *http.Request, cover []byte) {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(cover))
+}
+
+// noSongCover answers 404 for a current song without cover. Asked with the
+// version the status gives, the answer is cached for about the time of a song:
+// the UI asks again each time it renders the song.
+func noSongCover(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("v") {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+	}
+	http.Error(w, mpdplayer.ErrNoCover.Error(), http.StatusNotFound)
 }
 
 // handleFileError answers 404 for a missing file, 500 otherwise.

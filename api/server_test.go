@@ -509,9 +509,10 @@ func TestSongCover(t *testing.T) {
 	}{
 		{"versioned", "?v=" + version, &song, jpeg, nil, http.StatusOK, "public, max-age=86400", true},
 		{"not versioned", "", &song, jpeg, nil, http.StatusOK, "no-cache", true},
-		{"no cover", "?v=" + version, &song, "", fmt.Errorf("a: %w", mpdplayer.ErrNoCover), http.StatusNotFound, "", true},
+		{"no cover", "?v=" + version, &song, "", fmt.Errorf("a: %w", mpdplayer.ErrNoCover), http.StatusNotFound, "public, max-age=300", true},
+		{"no cover, not versioned", "", &song, "", mpdplayer.ErrNoCover, http.StatusNotFound, "", true},
 		{"MPD error", "?v=" + version, &song, "", mpdplayer.ErrMPD, http.StatusBadGateway, "", true},
-		{"not an image", "?v=" + version, &song, "<html><script>", nil, http.StatusNotFound, "", true},
+		{"not an image", "?v=" + version, &song, "<html><script>", nil, http.StatusNotFound, "public, max-age=300", true},
 		// Cached as the cover of the song it was asked for
 		{"another song since", "?v=0123456789abcdef", &song, jpeg, nil, http.StatusNotFound, "", false},
 		{"stream", "", &mpdplayer.Playback{Source: mpdplayer.SourceStream, File: "http://radio/"}, jpeg, nil, http.StatusNotFound, "", false},

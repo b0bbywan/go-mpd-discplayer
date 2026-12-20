@@ -167,6 +167,12 @@ input {
 }
 input::placeholder { color: var(--muted); }
 
+/* The webradios: their list, then the form adding or editing one */
+.webradio-form { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--raised); }
+.webradio-form .actions { display: flex; gap: 8px; margin-top: 4px; }
+.webradio-form .actions .button { flex: 1; }
+.button.danger { color: #fca5a5; }
+
 #toasts:empty { display: none; }
 #toasts { display: flex; flex-direction: column; gap: 8px; }
 .toast {

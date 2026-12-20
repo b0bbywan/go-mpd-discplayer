@@ -57,14 +57,17 @@ type section struct {
 
 // sections are in the order of the page.
 var sections = []section{
-	// The disc gives its cover to the song playing from it
-	{"player", []state.Event{state.PlaybackChanged, state.DiscChanged},
+	// The disc gives its cover to the song playing from it, and a webradio its
+	// name and logo
+	{"player", []state.Event{state.PlaybackChanged, state.DiscChanged, state.WebradiosChanged},
 		func(st state.State) any { return newPlayerView(st, time.Now()) }},
 	// The disc and the USB storages tell whether they are playing
 	{"disc", []state.Event{state.DiscChanged, state.PlaybackChanged},
 		func(st state.State) any { return newDiscView(st) }},
 	{"mounts", []state.Event{state.MountsChanged, state.PlaybackChanged},
 		func(st state.State) any { return newMountsView(st) }},
+	{"webradios", []state.Event{state.WebradiosChanged, state.PlaybackChanged},
+		func(st state.State) any { return newWebradiosView(st) }},
 }
 
 // changedBy tells whether s depends on one of events.

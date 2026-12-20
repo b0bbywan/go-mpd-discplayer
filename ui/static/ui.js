@@ -20,8 +20,60 @@ document.addEventListener('htmx:sendError', () => showToast('discplayer cannot b
 document.addEventListener('htmx:sseError', () => { document.getElementById('disconnected').hidden = false; });
 document.addEventListener('htmx:sseOpen', () => { document.getElementById('disconnected').hidden = true; });
 
+// ── Stream form ─────────────────────────────────────────────────────────────
+
+// The webradio form adds one, or edits the one of its id: Save then changes
+// the fields changed, Remove deletes it.
+//
+// The values the form was filled with for an edit. Save leaves out the fields
+// still holding them, so that what the form cannot show is kept: an image
+// that is not an http URL is shown empty, a webradio without name has its host.
+let prefilled = {};
+
+function editWebradio(id, name, url, image) {
+  const form = document.getElementById('stream');
+  prefilled = {name, url, image};
+  for (const [field, value] of Object.entries(prefilled)) form.elements[field].value = value;
+  setWebradioForm(form, id);
+  form.elements.name.focus();
+}
+
+function setWebradioForm(form, id) {
+  form.dataset.id = id;
+  if (!id) prefilled = {};
+  document.getElementById('stream-edit').hidden = !id;
+  if (id) {
+    form.removeAttribute('hx-post');
+    form.setAttribute('hx-patch', `player/webradios/${id}`);
+    document.getElementById('stream-remove').setAttribute('hx-delete', `player/webradios/${id}`);
+  } else {
+    form.removeAttribute('hx-patch');
+    form.setAttribute('hx-post', 'player/webradios');
+  }
+  htmx.process(form);
+}
+
+function resetStreamForm(form) {
+  form.reset();
+  if (form.dataset.id) setWebradioForm(form, '');
+}
+
+document.addEventListener('click', e => {
+  const edit = e.target.closest('[data-edit-webradio]');
+  if (edit) editWebradio(edit.dataset.editWebradio, edit.dataset.name, edit.dataset.url, edit.dataset.image);
+  if (e.target.closest('#stream-cancel')) resetStreamForm(document.getElementById('stream'));
+});
+
+document.addEventListener('htmx:configRequest', e => {
+  if (e.detail.verb !== 'patch' || !e.target.closest('#stream')) return;
+  for (const [field, value] of Object.entries(prefilled)) {
+    if (e.detail.parameters[field] === value) delete e.detail.parameters[field];
+  }
+});
+
 document.addEventListener('htmx:afterRequest', e => {
-  if (e.detail.successful && e.target.id === 'stream') e.target.reset();
+  const form = e.target.closest('#stream');
+  if (e.detail.successful && form) resetStreamForm(form);
 });
 
 // ── Tabs ────────────────────────────────────────────────────────────────────

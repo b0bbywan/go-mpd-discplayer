@@ -51,6 +51,13 @@ type fakeMPD struct {
 	noStorage bool
 	// refuseIdle makes idle fail, as MPD does without the read permission
 	refuseIdle bool
+	// pictures and covers map a song file to its embedded picture, for
+	// readpicture, and to the image of its folder, for albumart
+	pictures, covers map[string][]byte
+	// refuseCovers makes readpicture and albumart fail
+	refuseCovers bool
+	// noBinaryLimit makes binarylimit unknown, as in MPD before 0.22.4
+	noBinaryLimit bool
 	// changed sends a subsystem change to one connection waiting in idle
 	changed chan string
 	conns   map[net.Conn]bool
@@ -255,6 +262,26 @@ func (f *fakeMPD) handle(line string) string {
 			fmt.Fprintf(&b, "mount: %s\nstorage: %s\n", m.mount, m.storage)
 		}
 		return b.String() + "OK\n"
+	case "binarylimit":
+		if f.noBinaryLimit {
+			return "ACK [5@0] {} unknown command \"binarylimit\"\n"
+		}
+	case "readpicture", "albumart":
+		if f.refuseCovers {
+			return fmt.Sprintf("ACK [4@0] {%s} you don't have permission for %q\n", name, name)
+		}
+		if name == "albumart" {
+			image, ok := f.covers[args[0]]
+			if !ok {
+				return "ACK [50@0] {albumart} No file exists\n"
+			}
+			return binaryChunk(image, args[1])
+		}
+		image, ok := f.pictures[args[0]]
+		if !ok {
+			return "OK\n"
+		}
+		return binaryChunk(image, args[1])
 	case "listneighbors":
 		var b strings.Builder
 		for _, n := range f.neighbors {
@@ -280,6 +307,17 @@ func (f *fakeMPD) handle(line string) string {
 		return fmt.Sprintf("ACK [5@0] {} unknown command %q\n", name)
 	}
 	return "OK\n"
+}
+
+// binaryChunk is the response holding the part of data from offset, of
+// coverChunkSize at most.
+func binaryChunk(data []byte, offset string) string {
+	start, err := strconv.Atoi(offset)
+	if err != nil || start > len(data) {
+		return "ACK [2@0] {} Bad file offset\n"
+	}
+	chunk := data[start:min(start+coverChunkSize, len(data))]
+	return fmt.Sprintf("size: %d\nbinary: %d\n%s\nOK\n", len(data), len(chunk), chunk)
 }
 
 // sent returns the commands received so far, without the quotes around arguments.

@@ -29,6 +29,8 @@ type Playback struct {
 	Album    string
 	Name     string   // stream name, sent by webradios
 	URL      string   // stream URL, for SourceStream
+	File     string   // path of the current song in MPD, "" without one
+	Modified string   // when the file of the current song was last modified, as MPD gives it
 	Position int      // position of the current song in the queue from 1, 0 without a current song
 	Length   int      // number of songs in the queue
 	Elapsed  *float64 // seconds played in the current song, nil without a current song
@@ -101,6 +103,8 @@ func newPlayback(at time.Time, status, song mpd.Attrs, discPrefixes []string, mo
 		Artist:   cmp.Or(song["Artist"], song["AlbumArtist"]),
 		Album:    song["Album"],
 		Name:     song["Name"],
+		File:     file,
+		Modified: song["Last-Modified"],
 		Length:   atoi(status["playlistlength"]),
 		Elapsed:  optionalFloat(status, "elapsed"),
 		Duration: optionalFloat(status, "duration"),

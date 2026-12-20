@@ -24,15 +24,15 @@ func TestStatus(t *testing.T) {
 		{
 			"disc", 1, map[string]string{"Title": "Bruxelles", "AlbumArtist": "Benabar", "Album": "Reprise des negociations"}, "102.3", "224.000",
 			Playback{State: "play", Source: SourceDisc, Title: "Bruxelles", Artist: "Benabar",
-				Album: "Reprise des negociations", Position: 2, Length: 5, Elapsed: ptr(102.3), Duration: ptr(224)},
+				Album: "Reprise des negociations", File: "cdda:///2", Position: 2, Length: 5, Elapsed: ptr(102.3), Duration: ptr(224)},
 		},
-		{"mount", 2, nil, "1.5", "60", Playback{State: "play", Source: SourceMount, Mount: "MYUSB",
-			Position: 3, Length: 5, Elapsed: ptr(1.5), Duration: ptr(60)}},
+		{"mount", 2, map[string]string{"Last-Modified": "2026-12-20T17:00:00Z"}, "1.5", "60", Playback{State: "play", Source: SourceMount, Mount: "MYUSB",
+			File: "MYUSB/a.flac", Modified: "2026-12-20T17:00:00Z", Position: 3, Length: 5, Elapsed: ptr(1.5), Duration: ptr(60)}},
 		{"stream", 3, map[string]string{"Name": "Radio", "Title": "Live"}, "12.0", "",
 			Playback{State: "play", Source: SourceStream, Title: "Live", Name: "Radio", URL: "https://radio.example/live",
-				Position: 4, Length: 5, Elapsed: ptr(12)}},
+				File: "https://radio.example/live", Position: 4, Length: 5, Elapsed: ptr(12)}},
 		{"library", 4, map[string]string{"Artist": "Feat", "AlbumArtist": "Band"}, "", "",
-			Playback{State: "play", Source: SourceLibrary, Artist: "Feat", Position: 5, Length: 5}},
+			Playback{State: "play", Source: SourceLibrary, Artist: "Feat", File: "Albums/b.flac", Position: 5, Length: 5}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

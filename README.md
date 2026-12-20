@@ -133,7 +133,7 @@ Without command, `mpd-discplayer` runs as a daemon. The following commands run a
 | `mount eject <name>` | Same as `mount clear <name>`, then unmount it from MPD, so it can be unplugged safely |
 | `stream play <url>` | Clear the MPD queue, add the URL, a webradio for instance, and start playback |
 | `stop` | Stop playback, whatever is playing. The queue is left untouched |
-| `status` | Print the playback state, one `key: value` per line with the keys of [`GET /player/status`](#web-api) and leaving out what is missing, then one `mounts: <name>\t<storage>` line per USB storage mounted in MPD. The disc is left out: only the daemon knows it |
+| `status` | Print the playback state, one `key: value` per line with the keys of [`GET /player/status`](#web-api) and leaving out what is missing, then one `mounts: <name>\t<storage>` line per USB storage mounted in MPD. The disc and the covers are left out: only the daemon knows the disc and serves the covers |
 
 | Option | Description |
 |---|---|
@@ -184,6 +184,7 @@ When enabled (see [Web API Options](#web-api-options)), the daemon exposes the s
 | `POST /player/stream/play` | Same as `stream play`, for an `http` or `https` URL only. JSON body: `{"url": "<url>"}` |
 | `POST /player/stop` | Same as `stop` |
 | `GET /player/status` | Playback state, disc in the drive and USB storages mounted in MPD, as JSON (see below) |
+| `GET /player/cover` | Cover of the current song, read from MPD, for a song of a USB storage or of the MPD library. Use the URL given in the status |
 | `GET /discs/{id}/cover` | Cover of the disc `id` from the CUE cache, as JPEG. Use the URL given in the status |
 
 With the `symlink` mount method, the mount list is empty and the other mount routes answer `404`.
@@ -205,7 +206,8 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
     "position": 4,
     "length": 12,
     "elapsed": 102.3,
-    "duration": 224
+    "duration": 224,
+    "cover": "discs/9c0bf40c/cover?v=1761327962345"
   },
   "disc": {
     "id": "9c0bf40c",
@@ -228,6 +230,7 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
 - `source`: where the current song comes from: `disc`, `mount` (its name in `mount`), `stream` (its URL in `url`, the station name in `name` when the webradio sends one) or `library`.
 - `position`: position of the current song in the queue, from 1; `length`: number of songs in the queue.
 - `elapsed` and `duration` are in seconds; `duration` is `null` for a stream, and for the first seconds of a disc while the drive spins up.
+- `cover`: URL of the cover of the current song, relative to the root of the API: the one of `disc` for a disc, `GET /player/cover` for a song of a USB storage or of the library, `null` for a stream. The daemon reads the cover when it is asked for, the picture embedded in the file or else the image MPD finds in its folder, such as `cover.jpg`: the URL answers `404` when the song has none, or is no longer the current one. It changes with the song: asked with its `v` parameter, the cover can be cached for a day.
 - A field is `null` when there is no current song, or when the tag is missing.
 
 `disc`, `null` without an audio disc in a drive:

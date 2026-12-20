@@ -2,7 +2,7 @@
   <a href="https://odio.love"><img src="https://odio.love/logo.png" alt="odio" width="160" /></a>   
   </p>
   <h1 align="center">go-mpd-discplayer</h1>
-  <p align="center"><em>MPD companion that autoplays audio CDs, USB drives, and scheduled URIs.</em></p>
+  <p align="center"><em>CDs, USB and webradios for MPD</em></p>
   <p align="center">
   <a href="https://github.com/b0bbywan/go-mpd-discplayer/releases"><img src="https://img.shields.io/github/v/release/b0bbywan/go-mpd-discplayer?include_prereleases" alt="Release" /></a>
   <a href="https://github.com/b0bbywan/go-mpd-discplayer/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License" /></a>
@@ -36,6 +36,7 @@
 - **Disc Kept Across Restarts:** At startup, a disc already playing is read from the MPD queue, never from the drive, which would interrupt it. Any other disc is read from the drive, as is the disc while MPD cannot be reached yet. Its id is kept with its drive in `$XDG_RUNTIME_DIR/mpd-discplayer/disc.json` for MPD before 0.24, which does not tell the CUE file it loaded.
 - **Removal at Any Time:** A disc or a USB drive removed while it is being added, during the metadata lookup or the MPD database update, is dropped at once, and what was playing goes on.
 - **Web UI:** Shows what is playing and controls the discs, the USB drives and the streams from a browser.
+- **Webradios:** Saves webradios in a playlist of MPD, which other MPD clients can play too.
 - **Robust Reconnection Logic:** Automatically reconnects to the MPD server if the connection is lost.
 - **Flexible Configuration:** Supports configuration via YAML files or environment variables.
 - **Audio Notifications:** Plays sound notifications for device events (insertion, removal) and critical errors.
@@ -172,9 +173,25 @@ The `mount` commands only see USB storages mounted by MPD, with `MountConfig: mp
 The options `--play`, `--stop` and `--eject` of previous versions still work but are deprecated: use `disc play`, `disc clear` and `disc eject` instead.
 
 ### Web UI
-When the web API is enabled (see [Web API Options](#web-api-options)), the daemon serves a page at its root, http://127.0.0.1:8019/ by default. It shows the current song with its cover, the disc and the USB storages mounted in MPD, kept up to date as they change, and plays, pauses, skips, stops and ejects them. It also plays the URL of a stream. With the `symlink` mount method, the USB drives are not listed.
+When the web API is enabled (see [Web API Options](#web-api-options)), the daemon serves a page at its root, http://127.0.0.1:8019/ by default. It shows the current song with its cover, the disc and the USB storages mounted in MPD, kept up to date as they change, and plays, pauses, skips, stops and ejects them. It also plays the URL of a stream, and lists, plays, saves, edits and removes the [webradios](#webradios). With the `symlink` mount method, the USB drives are not listed.
 
 Behind a reverse proxy, serve it from the Unix socket. When it is under a path, the proxy has to remove that path from the requests and to send it in `X-Forwarded-Prefix`, which is ignored on the TCP port. `GET /events`, a stream the page stays connected to, must not be buffered.
+
+### Webradios
+The webradios are saved in the playlist `Webradios.m3u` of the playlist folder of MPD (see `MPDPlaylistFolder`), so any MPD client can play them. They are managed from the web UI and the web API only, while the daemon runs: it reads the playlist again before each change, and when MPD tells another client changed a playlist. Each one is written in the format of [WebradioDB](https://github.com/jcorporation/webradiodb) and myMPD, its name on the `#EXTINF` line, the other fields on their own comment lines, MPD skipping them:
+
+```
+#EXTM3U
+#EXTINF:-1,FIP
+#EXTGENRE:Jazz, World Music
+#EXTIMG:https://example.org/fip.webp
+#COUNTRY:France
+#CODEC:MP3
+#BITRATE:128
+http://direct.fipradio.fr/live/fip-midfi.mp3
+```
+
+The comment lines the daemon does not know are kept. Adding an entry from another MPD client keeps them too, but removing or moving one rewrites the playlist without any comment line: the names and the logos are lost.
 
 ### Web API
 When enabled (see [Web API Options](#web-api-options)), the daemon exposes the same actions over HTTP. Like the commands without `--device`, the API finds the drive holding the disc:
@@ -191,12 +208,43 @@ When enabled (see [Web API Options](#web-api-options)), the daemon exposes the s
 | `POST /player/mounts/{name}/clear` | Same as `mount clear <name>` |
 | `POST /player/mounts/{name}/eject` | Same as `mount eject <name>` |
 | `POST /player/stream/play` | Same as `stream play`, for an `http` or `https` URL only. JSON body: `{"url": "<url>"}` |
+| `GET /player/webradios` | The webradios saved, as JSON (see below) |
+| `POST /player/webradios` | Save a webradio, given as JSON like in the list without its `id`. Answers `201 Created` with the webradio |
+| `PUT /player/webradios/{id}` | Replace the webradio `id`, given as for `POST`. Answers `200 OK` with the webradio, its `id` changing with its URL |
+| `DELETE /player/webradios/{id}` | Remove the webradio `id`. Answers `204 No Content` |
+| `POST /player/webradios/{id}/play` | Play the webradio `id` alone |
 | `POST /player/play`, `/pause`, `/next`, `/previous`, `/stop` | Same as `play`, `pause`, `next`, `previous` and `stop`. Each keeps a disc or a USB storage still being loaded from starting |
 | `GET /player/status` | Playback state, disc in the drive and USB storages mounted in MPD, as JSON (see below) |
 | `GET /player/cover` | Cover of the current song, read from MPD, for a song of a USB storage or of the MPD library. Use the URL given in the status |
 | `GET /discs/{id}/cover` | Cover of the disc `id` from the CUE cache, as JPEG. Use the URL given in the status |
 
 With the `symlink` mount method, the mount list is empty and the other mount routes answer `404`.
+
+`GET /player/webradios` lists the webradios in the order of the playlist:
+
+```json
+[{
+  "id": "c38d77dffe357b2d",
+  "name": "FIP",
+  "url": "http://direct.fipradio.fr/live/fip-midfi.mp3",
+  "genre": "Jazz, World Music",
+  "image": "https://example.org/fip.webp",
+  "homepage": "https://www.radiofrance.fr/fip",
+  "country": "France",
+  "region": null,
+  "language": "French",
+  "description": null,
+  "codec": "MP3",
+  "bitrate": 128,
+  "radiobrowser_uuid": null
+}]
+```
+
+- `id` identifies the webradio by its URL: a URL is saved once, saving it again answers `409 Conflict`.
+- `name` and `url` are required to save one, `url`, `image` and `homepage` being `http` or `https` URLs. A webradio added by another client may have no `name`.
+- `image` is the URL of its logo, `radiobrowser_uuid` its id in [radio-browser](https://www.radio-browser.info/). A field is `null` when unknown.
+
+Without the playlist folder, the webradio routes answer `404`.
 
 `GET /player/status` answers from what the daemon knows, without asking MPD: it watches the MPD playback, queue and mounts, and reads them all again each time it connects to MPD. A storage mounted or unmounted in MPD by another client, `mpc` or the `mount` commands, is seen too:
 
@@ -239,7 +287,7 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
 - `source`: where the current song comes from: `disc`, `mount` (its name in `mount`), `stream` (its URL in `url`, the station name in `name` when the webradio sends one) or `library`.
 - `position`: position of the current song in the queue, from 1; `length`: number of songs in the queue.
 - `elapsed` and `duration` are in seconds; `duration` is `null` for a stream, and for the first seconds of a disc while the drive spins up.
-- `cover`: URL of the cover of the current song, relative to the root of the API: the one of `disc` for a disc, `GET /player/cover` for a song of a USB storage or of the library, `null` for a stream. The daemon reads the cover when it is asked for, the picture embedded in the file or else the image MPD finds in its folder, such as `cover.jpg`: the URL answers `404` when the song has none, or is no longer the current one. It changes with the song: asked with its `v` parameter, the cover can be cached for a day, and its absence for 5 minutes.
+- `cover`: URL of the cover of the current song, relative to the root of the API: the one of `disc` for a disc, `GET /player/cover` for a song of a USB storage or of the library. A stream has the `image` of its webradio, an absolute URL, `null` for another stream. The daemon reads the cover when it is asked for, the picture embedded in the file or else the image MPD finds in its folder, such as `cover.jpg`: the URL answers `404` when the song has none, or is no longer the current one. It changes with the song: asked with its `v` parameter, the cover can be cached for a day, and its absence for 5 minutes.
 - A field is `null` when there is no current song, or when the tag is missing.
 
 `disc`, `null` without an audio disc in a drive:
@@ -251,7 +299,7 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
 
 Ejecting a drive other than the one of `disc`, an empty one for instance, leaves the disc playing: MPD plays a single disc.
 
-A successful action answers `202 Accepted`. When MPD cannot be reached or fails the request, a route answers `502 Bad Gateway`; so do `GET /player/status` and `GET /player/mounts` while the daemon is not connected to MPD. When no drive or several drives hold a disc, or the TOC of the drive cannot be read, an action answers `409 Conflict`, an unknown mount name or a missing cover `404`, an invalid request body `400`, `413` or `415`, other failures `500`, with the error as plain text. CORS allows any origin.
+A successful action answers `202 Accepted`. When MPD cannot be reached or fails the request, a route answers `502 Bad Gateway`; so do `GET /player/status` and `GET /player/mounts` while the daemon is not connected to MPD. When no drive or several drives hold a disc, or the TOC of the drive cannot be read, an action answers `409 Conflict`, an unknown mount name or webradio id, or a missing cover `404`, an invalid request body `400`, `413` or `415`, other failures `500`, with the error as plain text. CORS allows any origin.
 
 ```bash
 curl -X POST http://127.0.0.1:8019/player/disc/eject
@@ -356,6 +404,7 @@ MPDConnection:
   Address: "127.0.0.1:6600"
   ReconnectWait: 30
 MPDLibraryFolder: "/var/lib/mpd/music"
+MPDPlaylistFolder: ""
 DiscSpeed: 12
 SoundsLocation: "/usr/local/share/mpd-discplayer"
 AudioBackend: "pulse"
@@ -390,6 +439,7 @@ For USB stick support, the content of the stick must be made available in MPD da
 	- `mpd`
 	- `symlink`
 - **MPDLibraryFolder**: path to MPD music_directory *(self discovered when using MPD unix socket)*. Over TCP it has to be the one of MPD, which then loads the disc CUE files from its library only: otherwise discs play without metadata
+- **MPDPlaylistFolder**: path to MPD playlist_directory, where the [webradios](#webradios) are saved *(self discovered when using MPD unix socket)*. The daemon has to be allowed to write in it. Over TCP, without it, the webradios are not available, and the web UI only plays a stream.
 - **MPDUSBSubfolder**: path inside `MPDLibraryFolder` to store symlinks to usb original mountpoints. Only with `MountConfig: "symlink"`, not used with `MountConfig: "mpd"`
 
 #### Schedule Option
@@ -443,6 +493,7 @@ If a configuration file is not provided, you can use environment variables to se
 | `MPD_DISCPLAYER_MPDCONNECTION_ADDRESS`      | `MPDConnection.Address` | `127.0.0.1:6600`   |
 | `MPD_DISCPLAYER_MPDCONNECTION_RECONNECTWAIT`      | `MPDConnection.ReconnectWait` | `30` (in seconds)          |
 | `MPD_DISCPLAYER_MPDLIBRARYFOLDER` | `MPDLibraryFolder` | `/var/lib/mpd/music` |
+| `MPD_DISCPLAYER_MPDPLAYLISTFOLDER` | `MPDPlaylistFolder` | *(Default to `""`, the one of MPD)* |
 | `MPD_DISCPLAYER_DISCSPEED` | `DiscSpeed` | `12` |
 | `MPD_DISCPLAYER_SOUNDSLOCATION` | `SoundsLocation` | `/usr/local/share/mpd-discplayer` |
 | `MPD_DISCPLAYER_AUDIOBACKEND` | `AudioBackend` | `pulse` |

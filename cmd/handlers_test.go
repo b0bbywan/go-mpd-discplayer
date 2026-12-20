@@ -57,6 +57,10 @@ func (c *fakeClient) StartUSBPlayback(_ context.Context, label string) error {
 	return c.record("StartUSBPlayback", label)
 }
 func (c *fakeClient) StartPlayback(uri string) error { return c.record("StartPlayback", uri) }
+func (c *fakeClient) Play() error                    { return c.record("Play", "") }
+func (c *fakeClient) Pause() error                   { return c.record("Pause", "") }
+func (c *fakeClient) Next() error                    { return c.record("Next", "") }
+func (c *fakeClient) Previous() error                { return c.record("Previous", "") }
 func (c *fakeClient) Stop() error                    { return c.record("Stop", "") }
 func (c *fakeClient) StopIfPlaying(prefixes ...string) error {
 	return c.record("StopIfPlaying", strings.Join(prefixes, " "))
@@ -275,6 +279,10 @@ func TestPlayerActions(t *testing.T) {
 		{"ExecuteAction mount clear", run(Action{Name: ActionMountClear, Mount: "MYUSB"}), []string{"USBMounts", "StopAndRemove MYUSB/"}, false},
 		{"ExecuteAction mount eject", run(Action{Name: ActionMountEject, Mount: "MYUSB"}), []string{"USBMounts", "StopAndRemove MYUSB/", "Unmount MYUSB"}, false},
 		{"ExecuteAction stream play", run(Action{Name: ActionStreamPlay, URL: "http://radio/stream"}), []string{"StartPlayback http://radio/stream"}, false},
+		{"ExecuteAction play", run(Action{Name: ActionPlay}), []string{"Play"}, false},
+		{"ExecuteAction pause", run(Action{Name: ActionPause}), []string{"Pause"}, false},
+		{"ExecuteAction next", run(Action{Name: ActionNext}), []string{"Next"}, false},
+		{"ExecuteAction previous", run(Action{Name: ActionPrevious}), []string{"Previous"}, false},
 		{"ExecuteAction stop", run(Action{Name: ActionStop}), []string{"Stop"}, false},
 		{"ExecuteAction status", run(Action{Name: ActionStatus}), []string{"Status"}, false},
 	}

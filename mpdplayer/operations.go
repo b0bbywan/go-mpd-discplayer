@@ -88,6 +88,47 @@ func (rc *ReconnectingMPDClient) Stop() error {
 	})
 }
 
+// Play resumes playback when it is paused, or starts the current song again
+// after a stop, the first one of the queue when there is none.
+func (rc *ReconnectingMPDClient) Play() error {
+	return rc.execute(func(client *mpd.Client) error {
+		if err := client.Play(-1); err != nil {
+			return fmt.Errorf("failed to start MPD playback: %w", err)
+		}
+		return nil
+	})
+}
+
+// Pause pauses playback.
+func (rc *ReconnectingMPDClient) Pause() error {
+	return rc.execute(func(client *mpd.Client) error {
+		if err := client.Pause(true); err != nil {
+			return fmt.Errorf("failed to pause MPD playback: %w", err)
+		}
+		return nil
+	})
+}
+
+// Next plays the next song of the queue. MPD stops after the last one.
+func (rc *ReconnectingMPDClient) Next() error {
+	return rc.execute(func(client *mpd.Client) error {
+		if err := client.Next(); err != nil {
+			return fmt.Errorf("failed to play the next song: %w", err)
+		}
+		return nil
+	})
+}
+
+// Previous plays the previous song of the queue.
+func (rc *ReconnectingMPDClient) Previous() error {
+	return rc.execute(func(client *mpd.Client) error {
+		if err := client.Previous(); err != nil {
+			return fmt.Errorf("failed to play the previous song: %w", err)
+		}
+		return nil
+	})
+}
+
 // DiscPrefixes are the path prefixes of the disc tracks: CDDA tracks, and
 // the tracks of the disc CUE sheets when MPD lists them in its library.
 func (rc *ReconnectingMPDClient) DiscPrefixes() []string {

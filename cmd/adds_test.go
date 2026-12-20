@@ -250,6 +250,10 @@ func TestActionCancelsDiscPlay(t *testing.T) {
 		action func(*Tuner) error
 		want   []string
 	}{
+		{"play", (*Tuner).Play, []string{"Play"}},
+		{"pause", (*Tuner).Pause, []string{"Pause"}},
+		{"next", (*Tuner).Next, []string{"Next"}},
+		{"previous", (*Tuner).Previous, []string{"Previous"}},
 		{"stop", (*Tuner).Stop, []string{"Stop"}},
 		{"stream", func(tu *Tuner) error { return tu.PlayURL("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}},
 		{"disc stop", (*Tuner).StopDisc, []string{"StopIfPlaying cdda:// .disc-cuer/"}},
@@ -290,6 +294,10 @@ func TestActionCancelsMountPlay(t *testing.T) {
 		action func(*Tuner) error
 		want   string
 	}{
+		{"play", (*Tuner).Play, "Play"},
+		{"pause", (*Tuner).Pause, "Pause"},
+		{"next", (*Tuner).Next, "Next"},
+		{"previous", (*Tuner).Previous, "Previous"},
 		{"stop", (*Tuner).Stop, "Stop"},
 		{"stream", func(tu *Tuner) error { return tu.PlayURL("http://radio/stream") }, "StartPlayback http://radio/stream"},
 		{"mount stop", func(tu *Tuner) error { return tu.StopMount("KEY") }, "StopIfPlaying KEY/"},

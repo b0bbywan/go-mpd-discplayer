@@ -124,6 +124,10 @@ func TestTunerActions(t *testing.T) {
 		{"ClearDisc", func(p api.Player) error { return p.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
 		{"EjectDisc", func(p api.Player) error { return p.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}, true},
 		{"PlayURL", func(p api.Player) error { return p.PlayURL("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}, false},
+		{"Play", api.Player.Play, []string{"Play"}, false},
+		{"Pause", api.Player.Pause, []string{"Pause"}, false},
+		{"Next", api.Player.Next, []string{"Next"}, false},
+		{"Previous", api.Player.Previous, []string{"Previous"}, false},
 		{"Stop", func(p api.Player) error { return p.Stop() }, []string{"Stop"}, false},
 		// The mounts are checked against the state, MPD is not asked for them
 		{"PlayMount", func(p api.Player) error { return p.PlayMount("MYUSB") }, []string{"StartUSBPlayback MYUSB"}, false},

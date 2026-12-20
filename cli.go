@@ -28,6 +28,10 @@ var actionFailures = map[string]string{
 	cmd.ActionMountClear: "Failed to clear USB files",
 	cmd.ActionMountEject: "Failed to unmount USB storage",
 	cmd.ActionStreamPlay: "Failed to play stream",
+	cmd.ActionPlay:       "Failed to start playback",
+	cmd.ActionPause:      "Failed to pause playback",
+	cmd.ActionNext:       "Failed to play the next song",
+	cmd.ActionPrevious:   "Failed to play the previous song",
 	cmd.ActionStop:       "Failed to stop playback",
 	cmd.ActionStatus:     "Failed to read status",
 }
@@ -89,13 +93,12 @@ func parseArgs(fs *flag.FlagSet, args []string) (options, error) {
 }
 
 // parseCommand parses a command and its arguments: disc play|stop|clear|eject,
-// mount list|play|stop|clear|eject, stream play <url>, stop or status.
+// mount list|play|stop|clear|eject, stream play <url>, play, pause, next,
+// previous, stop or status.
 func parseCommand(fs *flag.FlagSet, args []string, device string) (cmd.Action, error) {
 	switch {
-	case args[0] == "stop" && len(args) == 1:
-		return cmd.Action{Name: cmd.ActionStop}, nil
-	case args[0] == "status" && len(args) == 1:
-		return cmd.Action{Name: cmd.ActionStatus}, nil
+	case len(args) == 1 && slices.Contains([]string{"play", "pause", "next", "previous", "stop", "status"}, args[0]):
+		return cmd.Action{Name: args[0]}, nil
 	case args[0] == "mount" && len(args) == 2 && args[1] == "list":
 		return cmd.Action{Name: cmd.ActionMountList}, nil
 	case args[0] == "mount" && len(args) == 3 && slices.Contains([]string{"play", "stop", "clear", "eject"}, args[1]):
@@ -155,6 +158,10 @@ Commands:
   mount clear <name>               Stop playback if the USB storage is playing, then remove its files from the queue
   mount eject <name>               Clear the USB storage files, then unmount it from MPD
   stream play <url>                Play a URL, a webradio for instance
+  play                             Resume playback, or start the queue again after a stop
+  pause                            Pause playback, whatever is playing
+  next                             Play the next song of the queue
+  previous                         Play the previous song of the queue
   stop                             Stop playback, whatever is playing
   status                           Print the playback state and the USB storages mounted in MPD
 

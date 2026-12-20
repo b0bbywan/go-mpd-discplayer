@@ -123,6 +123,22 @@ func (s *Server) registerPlayerRoutes(p Player) {
 		},
 	)
 	s.mux.HandleFunc(
+		"POST /player/play",
+		withAction(p.Play),
+	)
+	s.mux.HandleFunc(
+		"POST /player/pause",
+		withAction(p.Pause),
+	)
+	s.mux.HandleFunc(
+		"POST /player/next",
+		withAction(p.Next),
+	)
+	s.mux.HandleFunc(
+		"POST /player/previous",
+		withAction(p.Previous),
+	)
+	s.mux.HandleFunc(
 		"POST /player/stop",
 		withAction(p.Stop),
 	)

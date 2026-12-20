@@ -142,11 +142,8 @@ func TestTunerActions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &fakeClient{}
 			tu := newTestTuner(client, &fakeMounter{})
-			tu.store.Update(func(st state.State) state.State {
-				st.Mounts = []mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}}
-				st.Playback = &mpdplayer.Playback{State: "stop"}
-				return st
-			})
+			tu.store.SetMounts([]mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}})
+			tu.store.SetPlayback(&mpdplayer.Playback{State: "stop"})
 			err := tt.action(tu)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
@@ -292,10 +289,7 @@ func TestTunerRefreshDoesNotBlockState(t *testing.T) {
 	updated := make(chan struct{})
 	go func() {
 		defer close(updated)
-		tu.store.Update(func(st state.State) state.State {
-			st.Disc = &state.Disc{Device: "/dev/sr0", Status: state.Resolving}
-			return st
-		})
+		tu.store.SetDisc(&state.Disc{Device: "/dev/sr0", Status: state.Resolving})
 	}()
 	select {
 	case <-updated:

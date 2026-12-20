@@ -196,6 +196,11 @@ func (t *Tuner) State() state.State {
 	return t.store.Load()
 }
 
+// Subscribe tells of each change of the state.
+func (t *Tuner) Subscribe() *state.Subscriber {
+	return t.store.Subscribe()
+}
+
 // refreshMounts copies the USB storages mounted in MPD into the state. On
 // error the state keeps the previous list.
 func (t *Tuner) refreshMounts() {
@@ -206,10 +211,7 @@ func (t *Tuner) refreshMounts() {
 		log.Printf("warning: failed to refresh the mounts: %v", err)
 		return
 	}
-	t.store.Update(func(st state.State) state.State {
-		st.Mounts = mounts
-		return st
-	})
+	t.store.SetMounts(mounts)
 }
 
 // mpdWatch keeps the state in step with MPD.
@@ -249,21 +251,14 @@ func (t *Tuner) refreshPlayback() {
 	} else {
 		next = &pb
 	}
-	t.storePlayback(next)
+	t.store.SetPlayback(next)
 }
 
 // setPlayback stores pb as the playback, after any read of MPD under way.
 func (t *Tuner) setPlayback(pb *mpdplayer.Playback) {
 	t.refreshMu.Lock()
 	defer t.refreshMu.Unlock()
-	t.storePlayback(pb)
-}
-
-func (t *Tuner) storePlayback(pb *mpdplayer.Playback) {
-	t.store.Update(func(st state.State) state.State {
-		st.Playback = pb
-		return st
-	})
+	t.store.SetPlayback(pb)
 }
 
 // checkMount fails with mpdplayer.ErrUnknownMount unless name is a USB

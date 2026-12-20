@@ -45,11 +45,13 @@ type State struct {
 	Playback *mpdplayer.Playback // nil while MPD cannot be reached
 }
 
-// Store holds the current State. Reads are lock-free; writes go one at a
-// time. The zero value is an empty store.
+// Store holds the current State and tells its subscribers of each change.
+// Reads are lock-free; writes go one at a time. The zero value is an empty
+// store.
 type Store struct {
-	mu  sync.Mutex
-	ptr atomic.Pointer[State]
+	mu   sync.Mutex // held by the writes, guards subs too
+	ptr  atomic.Pointer[State]
+	subs map[*Subscriber]struct{}
 }
 
 // Load returns the current state.
@@ -60,11 +62,31 @@ func (s *Store) Load() State {
 	return State{}
 }
 
-// Update replaces the state with what fn returns from the current one.
-// Updates are serialized, so fn always sees the result of the previous one.
-func (s *Store) Update(fn func(State) State) {
+// SetDisc replaces the disc, nil when it is removed.
+func (s *Store) SetDisc(disc *Disc) {
+	s.update(DiscChanged, func(st *State) { st.Disc = disc })
+}
+
+// SetMounts replaces the USB storages mounted in MPD.
+func (s *Store) SetMounts(mounts []mpdplayer.Mount) {
+	s.update(MountsChanged, func(st *State) { st.Mounts = mounts })
+}
+
+// SetPlayback replaces the playback, nil while MPD cannot be reached.
+func (s *Store) SetPlayback(pb *mpdplayer.Playback) {
+	s.update(PlaybackChanged, func(st *State) { st.Playback = pb })
+}
+
+// update applies change to a copy of the state, then publishes event once the
+// new state can be read. Updates are serialized, so change always sees the
+// result of the previous one.
+func (s *Store) update(event Event, change func(*State)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := fn(s.Load())
+	next := s.Load()
+	change(&next)
 	s.ptr.Store(&next)
+	for sub := range s.subs {
+		sub.add(event)
+	}
 }

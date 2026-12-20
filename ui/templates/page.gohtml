@@ -48,9 +48,37 @@
       </div>
     </section>
 
-    {{/* Not a section of the stream: a change must not touch what is typed */ -}}
+    {{- $webradios := .Sections.webradios.Available}}
     <section id="webradios" class="card" role="tabpanel" aria-labelledby="webradios-title">
       <h2 id="webradios-title"><span role="img" aria-label="Webradios" title="Webradios">{{template "icon-source" "radio"}}</span></h2>
+      {{- if $webradios}}
+      <div sse-swap="webradios" hx-swap="morph:innerHTML">
+        {{template "webradios" .Sections.webradios}}
+      </div>
+      {{- end}}
+
+      {{/* Not a section of the stream: a change must not touch what is typed */ -}}
+      {{- if $webradios}}
+      <form id="stream" class="webradio-form" hx-post="player/webradios" hx-ext="json-enc" hx-swap="none" hx-disabled-elt="find button">
+        <div class="inbox">
+          {{template "icon-tag"}}
+          <input id="stream-name" name="name" type="text" autocomplete="off" aria-label="Name" title="Name">
+        </div>
+        <div class="inbox">
+          {{template "icon-link"}}
+          <input id="stream-url" name="url" type="url" required pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" aria-label="URL"
+            title="An http or https URL" autocomplete="off" placeholder="https://">
+        </div>
+        <div class="actions">
+          <button type="button" class="button" hx-post="player/stream/play" aria-label="Play once" title="Play once">{{template "icon-play"}}</button>
+          <button type="submit" class="button primary" aria-label="Save" title="Save">{{template "icon-save"}}</button>
+        </div>
+        <div class="actions" id="stream-edit" hidden>
+          <button type="button" class="button" id="stream-cancel" aria-label="Cancel" title="Cancel">{{template "icon-cancel"}}</button>
+          <button type="button" class="button danger" id="stream-remove" hx-delete="player/webradios" aria-label="Remove" title="Remove">{{template "icon-trash"}}</button>
+        </div>
+      </form>
+      {{- else}}
       <form id="stream" hx-post="player/stream/play" hx-ext="json-enc" hx-swap="none" hx-disabled-elt="find button">
         <div class="field">
           <div class="inbox">
@@ -61,6 +89,7 @@
           <button type="submit" class="button primary" aria-label="Play" title="Play">{{template "icon-play"}}</button>
         </div>
       </form>
+      {{- end}}
     </section>
   </div>
 </main>

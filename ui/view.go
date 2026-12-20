@@ -102,7 +102,7 @@ func newPlayerView(st state.State, now time.Time) playerView {
 	case mpdplayer.SourceStream:
 		v.Source, v.Icon = "Webradio", "radio"
 		// The station is the title, what it plays comes and goes under it
-		v.Title = cmp.Or(pb.Name, streamHost(pb.URL))
+		v.Title = cmp.Or(webradioName(st.Webradios, pb.URL), pb.Name, streamHost(pb.URL))
 		v.Details = join(pb.Artist, pb.Title)
 		v.Live = !v.Stopped
 	default:
@@ -137,6 +137,17 @@ func newProgressView(pb mpdplayer.Playback, now time.Time) *progressView {
 		p.Elapsed = min(p.Elapsed, p.Duration)
 	}
 	return p
+}
+
+// webradioName is the name of the webradio of the stream url, "" for another
+// stream. The name the stream sends may differ.
+func webradioName(webradios []state.Webradio, url string) string {
+	for _, w := range webradios {
+		if w.URL == url {
+			return w.Name
+		}
+	}
+	return ""
 }
 
 // streamHost is the host of a stream, or its whole URL when it has none.
@@ -219,6 +230,45 @@ func playingState(pb *mpdplayer.Playback, source, mount string) string {
 		return ""
 	}
 	return pb.State
+}
+
+// webradiosView is the webradios saved, unavailable when the playlist folder of
+// MPD is unknown.
+type webradiosView struct {
+	Available bool
+	Webradios []webradioView
+}
+
+type webradioView struct {
+	ID      string
+	Name    string
+	URL     string
+	Image   string // URL of its logo, "" without one
+	Details string // country, genre and codec
+	Playing string // see playingState
+}
+
+func newWebradiosView(st state.State) webradiosView {
+	if st.Webradios == nil {
+		return webradiosView{}
+	}
+	v := webradiosView{Available: true}
+	for _, w := range st.Webradios {
+		wv := webradioView{
+			ID:      w.ID(),
+			Name:    cmp.Or(w.Name, streamHost(w.URL)),
+			URL:     w.URL,
+			Details: join(w.Country, w.Genre, w.Codec),
+		}
+		if u, err := url.Parse(w.Image); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+			wv.Image = w.Image
+		}
+		if pb := st.Playback; pb != nil && pb.URL == w.URL {
+			wv.Playing = playingState(pb, mpdplayer.SourceStream, "")
+		}
+		v.Webradios = append(v.Webradios, wv)
+	}
+	return v
 }
 
 // join joins the parts that are not empty.

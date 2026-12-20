@@ -132,6 +132,9 @@ Without command, `mpd-discplayer` runs as a daemon. The following commands run a
 | `mount clear <name>` | Stop playback if a file of the USB storage is playing, then remove its files from the queue |
 | `mount eject <name>` | Same as `mount clear <name>`, then unmount it from MPD, so it can be unplugged safely |
 | `stream play <url>` | Clear the MPD queue, add the URL, a webradio for instance, and start playback |
+| `play` | Resume playback, or start the queue again after a `stop` |
+| `pause` | Pause playback, whatever is playing |
+| `next`, `previous` | Play the next or the previous song of the queue. Both fail when nothing is playing |
 | `stop` | Stop playback, whatever is playing. The queue is left untouched |
 | `status` | Print the playback state, one `key: value` per line with the keys of [`GET /player/status`](#web-api) and leaving out what is missing, then one `mounts: <name>\t<storage>` line per USB storage mounted in MPD. The disc and the covers are left out: only the daemon knows the disc and serves the covers |
 
@@ -182,7 +185,7 @@ When enabled (see [Web API Options](#web-api-options)), the daemon exposes the s
 | `POST /player/mounts/{name}/clear` | Same as `mount clear <name>` |
 | `POST /player/mounts/{name}/eject` | Same as `mount eject <name>` |
 | `POST /player/stream/play` | Same as `stream play`, for an `http` or `https` URL only. JSON body: `{"url": "<url>"}` |
-| `POST /player/stop` | Same as `stop` |
+| `POST /player/play`, `/pause`, `/next`, `/previous`, `/stop` | Same as `play`, `pause`, `next`, `previous` and `stop`. Each keeps a disc or a USB storage still being loaded from starting |
 | `GET /player/status` | Playback state, disc in the drive and USB storages mounted in MPD, as JSON (see below) |
 | `GET /player/cover` | Cover of the current song, read from MPD, for a song of a USB storage or of the MPD library. Use the URL given in the status |
 | `GET /discs/{id}/cover` | Cover of the disc `id` from the CUE cache, as JPEG. Use the URL given in the status |

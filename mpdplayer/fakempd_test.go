@@ -169,6 +169,8 @@ func (f *fakeMPD) handle(line string) string {
 
 	name, args := parseCommand(line)
 	switch name {
+	case "config":
+		return "music_directory: /music\nplaylist_directory: /playlists\nOK\n"
 	case "clear":
 		f.queue, f.current, f.lastLoaded = nil, -1, ""
 	case "add":
@@ -180,6 +182,13 @@ func (f *fakeMPD) handle(line string) string {
 		songs, ok := f.playlists[args[0]]
 		if !ok {
 			return "ACK [50@0] {load} No such playlist\n"
+		}
+		if len(args) > 1 {
+			var start, end int
+			if _, err := fmt.Sscanf(args[1], "%d:%d", &start, &end); err != nil || end > len(songs) {
+				return "ACK [2@0] {load} Bad song index\n"
+			}
+			songs = songs[start:end]
 		}
 		f.queue = append(f.queue, songs...)
 		f.lastLoaded = args[0]

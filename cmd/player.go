@@ -21,6 +21,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
+	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
 
 const (
@@ -35,6 +36,7 @@ type playerClient interface {
 	StartDiscPlayback(ctx context.Context, device, cuePath string) error
 	StartUSBPlayback(ctx context.Context, label string) error
 	StartPlayback(uri string) error
+	StartPlaylistEntry(name string, pos int) error
 	Play() error
 	Pause() error
 	Next() error
@@ -83,6 +85,7 @@ type Player struct {
 	Notifier  *notifications.Notifier
 	Mounter   deviceMounter
 	scheduler *scheduler
+	Webradios state.WebradioFile // "" while the playlist folder of MPD is unknown
 }
 
 func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) {
@@ -90,6 +93,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	viper.SetDefault("MPDConnection.Address", "127.0.0.1:6600")
 	viper.SetDefault("MPDConnection.ReconnectWait", 30)
 	viper.SetDefault("MPDLibraryFolder", defaultMpdFolder)
+	viper.SetDefault("MPDPlaylistFolder", "")
 	viper.SetDefault("MPDCueSubfolder", ".disc-cuer")
 	viper.SetDefault("MPDUSBSubfolder", ".udisks")
 	viper.SetDefault("DiscSpeed", 12)
@@ -128,7 +132,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		return nil, fmt.Errorf("error validating MPD connection: %w", err)
 	}
 	mpdClient := mpdplayer.NewReconnectingMPDClient(ctx, mpdConnection)
-	if err = setMpdFolder(mpdClient); err != nil {
+	if err = setMpdFolders(mpdClient); err != nil {
 		log.Printf("warning: %v", err)
 	}
 
@@ -171,7 +175,17 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		Notifier:  notifier,
 		Mounter:   mounter,
 		scheduler: scheduler,
+		Webradios: webradioFile(viper.GetString("MPDPlaylistFolder")),
 	}, nil
+}
+
+// webradioFile is the webradio playlist of the MPD playlist folder dir, ""
+// when dir is unknown.
+func webradioFile(dir string) state.WebradioFile {
+	if dir == "" {
+		return ""
+	}
+	return state.NewWebradioFile(dir)
 }
 
 func (p *Player) Close() {
@@ -254,6 +268,15 @@ func (p *Player) startDisc(ctx context.Context, drive string, res *cue.Result) e
 func (p *Player) PlayURL(url string) error {
 	if err := p.Client.StartPlayback(url); err != nil {
 		return fmt.Errorf("error playing %s: %w", url, err)
+	}
+	return nil
+}
+
+// PlayWebradio replaces the queue with the webradio at pos in the webradio
+// playlist, and starts playback.
+func (p *Player) PlayWebradio(pos int) error {
+	if err := p.Client.StartPlaylistEntry(state.WebradioPlaylist, pos); err != nil {
+		return fmt.Errorf("error playing the webradio %d: %w", pos+1, err)
 	}
 	return nil
 }
@@ -473,14 +496,28 @@ func (p *Player) NotifyEvent(name string) {
 	}
 }
 
-func setMpdFolder(mpdClient *mpdplayer.ReconnectingMPDClient) error {
-	if viper.GetString("MPDLibraryFolder") == defaultMpdFolder {
-		musicDir, err := mpdClient.GetConfig()
-		if err != nil {
-			return fmt.Errorf("warning: Couldn't get music_directory from mpd: %w", err)
+// setMpdFolders sets the folders of MPD left to their defaults to the ones MPD
+// tells.
+func setMpdFolders(mpdClient *mpdplayer.ReconnectingMPDClient) error {
+	library := viper.GetString("MPDLibraryFolder") == defaultMpdFolder
+	playlists := viper.GetString("MPDPlaylistFolder") == ""
+	if !library && !playlists {
+		return nil
+	}
+	folders, err := mpdClient.GetFolders()
+	if err != nil {
+		return fmt.Errorf("warning: Couldn't get the folders of mpd: %w", err)
+	}
+	if playlists && folders.Playlists != "" {
+		viper.Set("MPDPlaylistFolder", folders.Playlists)
+		log.Printf("Overriding MPDPlaylistFolder with playlist directory from MPD: %s", folders.Playlists)
+	}
+	if library {
+		if folders.Music == "" {
+			return fmt.Errorf("warning: music_directory not found in mpd config")
 		}
-		viper.Set("MPDLibraryFolder", musicDir)
-		log.Printf("Overriding MPDLibraryFolder with music directory from MPD: %s", musicDir)
+		viper.Set("MPDLibraryFolder", folders.Music)
+		log.Printf("Overriding MPDLibraryFolder with music directory from MPD: %s", folders.Music)
 	}
 	return nil
 }

@@ -58,6 +58,15 @@ func (rc *ReconnectingMPDClient) StartPlayback(uri string) error {
 	return rc.startPlayback(context.Background(), addUri, uri)
 }
 
+// StartPlaylistEntry replaces the queue with the entry at pos, from 0, of the
+// playlist name, and starts playback. Unlike its URL alone, it has the tags the
+// playlist gives it.
+func (rc *ReconnectingMPDClient) StartPlaylistEntry(name string, pos int) error {
+	return rc.startPlayback(context.Background(), func(client *mpd.Client, name string) error {
+		return client.PlaylistLoad(name, pos, pos+1)
+	}, name)
+}
+
 // StartDiscPlayback now accepts a custom playback function
 func (rc *ReconnectingMPDClient) startPlayback(ctx context.Context, playbackFunc PlaybackAction, device string) error {
 	return rc.execute(func(client *mpd.Client) error {
@@ -329,20 +338,24 @@ func (rc *ReconnectingMPDClient) ClearStaleMounts(present []string) error {
 	})
 }
 
-func (rc *ReconnectingMPDClient) GetConfig() (string, error) {
+// Folders are the folders MPD reads, "" for one it does not tell.
+type Folders struct {
+	Music     string
+	Playlists string
+}
+
+// GetFolders asks MPD for its folders, which it tells a client on its Unix
+// socket only.
+func (rc *ReconnectingMPDClient) GetFolders() (Folders, error) {
 	var config mpd.Attrs
 	var err error
 	if err = rc.execute(func(client *mpd.Client) error {
 		config, err = client.Command("config").Attrs()
 		return err
 	}); err != nil {
-		return "", fmt.Errorf("failed to get MPD config from server: %w", err)
+		return Folders{}, fmt.Errorf("failed to get MPD config from server: %w", err)
 	}
-	musicDirectory, ok := config["music_directory"]
-	if !ok {
-		return "", fmt.Errorf("music_directory not found in config")
-	}
-	return musicDirectory, nil
+	return Folders{Music: config["music_directory"], Playlists: config["playlist_directory"]}, nil
 }
 
 // loadDisc loads the CUE sheet from the first of cueURIs that works, falling

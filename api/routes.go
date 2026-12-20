@@ -343,17 +343,17 @@ func newPlaybackResponse(pb mpdplayer.Playback, disc *state.Disc) playbackRespon
 		Length:   pb.Length,
 		Elapsed:  pb.Elapsed,
 		Duration: pb.Duration,
-		Cover:    playbackCoverURL(pb, disc),
+		Cover:    PlaybackCoverURL(pb, disc),
 	}
 }
 
-// playbackCoverURL is the URL of the cover of the current song, relative to the
-// API root like coverURL: the cover of the disc for a disc, which MPD does not
+// PlaybackCoverURL is the URL of the cover of the current song, relative to the
+// API root like DiscCoverURL: the cover of the disc for a disc, which MPD does not
 // know, nil for a stream. MPD is not asked whether the song has one, so the URL
 // may answer 404.
-func playbackCoverURL(pb mpdplayer.Playback, disc *state.Disc) *string {
+func PlaybackCoverURL(pb mpdplayer.Playback, disc *state.Disc) *string {
 	if pb.Source == mpdplayer.SourceDisc && disc != nil {
-		return coverURL(disc)
+		return DiscCoverURL(disc)
 	}
 	version := songCoverVersion(pb)
 	if version == "" {
@@ -388,14 +388,14 @@ func newDiscResponse(disc *state.Disc) *discResponse {
 		Date:   nonZero(disc.Date),
 		Genre:  nonZero(disc.Genre),
 		Tracks: disc.Tracks,
-		Cover:  coverURL(disc),
+		Cover:  DiscCoverURL(disc),
 	}
 }
 
-// coverURL is the URL of the disc cover, nil without one. It is relative to
+// DiscCoverURL is the URL of the disc cover, nil without one. It is relative to
 // the API root, so it resolves behind a proxy prefix too. Its version changes
 // with the cover, so it can be cached forever.
-func coverURL(disc *state.Disc) *string {
+func DiscCoverURL(disc *state.Disc) *string {
 	if disc.ID == "" || disc.CoverModTime.IsZero() {
 		return nil
 	}

@@ -3,7 +3,7 @@ arch: ${NFPM_ARCH}
 platform: linux
 version: ${VERSION}
 maintainer: "Mathieu Réquillart <mathieu.requillart@gmail.com>"
-description: "MPD disc player daemon for CD and USB automation"
+description: "MPD companion for audio CDs, USB drives and webradios"
 homepage: "https://github.com/b0bbywan/go-mpd-discplayer"
 license: "MIT"
 

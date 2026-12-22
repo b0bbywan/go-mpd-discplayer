@@ -1,6 +1,6 @@
 [Unit]
-Description=Autoplay discs and usb with mpd
-Documentation=https://github.com/b0bbywan/mpd-discplayer
+Description=MPD companion for audio CDs, USB drives and webradios
+Documentation=https://github.com/b0bbywan/go-mpd-discplayer
 Wants=sound.target
 After=sound.target
 Wants=network-online.target

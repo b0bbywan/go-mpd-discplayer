@@ -36,13 +36,21 @@ func (d *DiscDevice) DetectEvent() EventType {
 	return InvalidEvent
 }
 
-// onRemoveDiscChecker checks if a disc removal was requested.
+// onRemoveDiscChecker checks if the drive was unplugged or its disc ejected.
 func onRemoveDiscChecker(device *udev.Device) bool {
-	if device.Action() == EventRemove {
+	return discRemoved(device.Action(), device.PropertyValue("DISK_MEDIA_CHANGE"), device.PropertyValue("ID_CDROM_MEDIA"))
+}
+
+// discRemoved tells a removal from the action and the media properties of an
+// event. An eject is a media change leaving the drive without media, whatever
+// ejected the disc. DISK_EJECT_REQUEST is not used: drives ignoring the tray
+// lock never send it, and udev ejects the others, which then send that media
+// change.
+func discRemoved(action, mediaChange, media string) bool {
+	if action == EventRemove {
 		return true
 	}
-	ejectRequest := device.PropertyValue("DISK_EJECT_REQUEST")
-	return ejectRequest == "1"
+	return action == EventChange && mediaChange == "1" && media == ""
 }
 
 // onAddDiscChecker verifies that the inserted disc has audio tracks.

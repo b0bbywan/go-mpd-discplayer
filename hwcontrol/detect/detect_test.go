@@ -27,6 +27,25 @@ func TestValidFsType(t *testing.T) {
 	}
 }
 
+func TestDiscRemoved(t *testing.T) {
+	tests := []struct {
+		name                       string
+		action, mediaChange, media string
+		want                       bool
+	}{
+		{"drive unplugged", EventRemove, "", "", true},
+		{"disc ejected", EventChange, "1", "", true},
+		{"disc inserted", EventChange, "1", "1", false},
+		{"change without media change", EventChange, "", "", false},
+		{"drive plugged in empty", EventAdd, "", "", false},
+	}
+	for _, tt := range tests {
+		if got := discRemoved(tt.action, tt.mediaChange, tt.media); got != tt.want {
+			t.Errorf("%s: discRemoved(%q, %q, %q) = %v, want %v", tt.name, tt.action, tt.mediaChange, tt.media, got, tt.want)
+		}
+	}
+}
+
 func skipWithoutSysfs(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat("/sys/class/block"); err != nil {

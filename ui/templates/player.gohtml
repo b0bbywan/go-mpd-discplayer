@@ -4,12 +4,16 @@
 {{- else if .Empty}}
 <p class="empty"><span role="img" aria-label="Nothing playing" title="Nothing playing">{{template "icon-mute"}}</span></p>
 {{- else}}
+{{- if .Cover}}
+<button type="button" class="cover" aria-label="Zoom the cover" title="Zoom the cover" disabled>
+  {{template "icon-source" .Icon}}
+  <img src="{{.Cover}}" alt="Album cover">
+</button>
+{{- else}}
 <div class="cover">
   {{template "icon-source" .Icon}}
-  {{- if .Cover}}
-  <img src="{{.Cover}}" alt="Album cover">
-  {{- end}}
 </div>
+{{- end}}
 <div class="now">
   <div class="song">
     <span class="pill" title="{{.Source}}"><span class="meta" role="img" aria-label="{{.Source}}">

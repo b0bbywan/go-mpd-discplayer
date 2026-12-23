@@ -122,6 +122,23 @@ main { flex-direction: column; }
 .source.disc { width: 70%; height: 70%; }
 /* Over the icon, which shows until the cover is loaded or when there is none */
 .cover img, .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+button.cover { padding: 0; border: 0; font: inherit; cursor: zoom-in; }
+button.cover:disabled { cursor: default; }
+/* No backdrop blur: too slow on a Pi */
+.cover-zoom {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 16px;
+  background: rgba(13, 20, 16, 0.92);
+  cursor: zoom-out;
+}
+.cover-zoom[open] { display: flex; align-items: center; justify-content: center; }
+.cover-zoom::backdrop { background: none; }
+.cover-zoom img { max-width: 100%; max-height: 100%; border-radius: 8px; }
 .song { text-align: center; }
 .song .title { margin-top: 6px; font-size: 17px; }
 .song .details { min-height: 1.5em; font-size: 14px; color: var(--text-soft); }

@@ -76,21 +76,53 @@ document.addEventListener('htmx:sseMessage', e => {
 // ── Covers ──────────────────────────────────────────────────────────────────
 
 // A cover that cannot be loaded is hidden, showing the icon behind it: the song
-// may have none. Both events do not bubble, so they are captured.
+// may have none. The cover of the player zooms once its picture is loaded. Both
+// events do not bubble, so they are captured.
 // Covers only: an SVG without a size, like the logo, has a naturalWidth of 0 once
 // loaded in some browsers.
 const covers = '.cover img, .thumb img';
-document.addEventListener('error', e => {
-  if (e.target instanceof HTMLImageElement && e.target.matches(covers)) e.target.hidden = true;
-}, true);
-document.addEventListener('load', e => {
-  if (e.target instanceof HTMLImageElement && e.target.matches(covers)) e.target.hidden = false;
-}, true);
-// The ones that failed before this script ran
-for (const img of document.querySelectorAll(covers)) {
-  if (img.complete && img.naturalWidth === 0) img.hidden = true;
+function showCover(img, loaded) {
+  img.hidden = !loaded;
+  if (img.parentElement.matches('button.cover')) img.parentElement.disabled = !loaded;
 }
 
-// The player renders the cover without knowing it is hidden
+document.addEventListener('error', e => {
+  if (e.target instanceof HTMLImageElement && e.target.matches(covers)) showCover(e.target, false);
+}, true);
+document.addEventListener('load', e => {
+  if (e.target instanceof HTMLImageElement && e.target.matches(covers)) showCover(e.target, true);
+}, true);
+// The ones loaded or failed before this script ran
+for (const img of document.querySelectorAll(covers)) {
+  if (img.complete) showCover(img, img.naturalWidth > 0);
+}
+
+// ── Cover zoom ──────────────────────────────────────────────────────────────
+
+// The cover of the player opens full screen once loaded: a new song keeps the
+// button enabled until its own picture is loaded or fails. Modal, it keeps the
+// buttons under it from the keyboard; a click or Escape closes it, giving the
+// focus back to the cover.
+const zoom = document.getElementById('cover-zoom');
+let zoomedFrom = null;
+
+document.addEventListener('click', e => {
+  const button = e.target.closest('.player button.cover');
+  const img = button?.querySelector('img');
+  if (img && img.complete && img.naturalWidth > 0) {
+    zoom.querySelector('img').src = img.src;
+    zoomedFrom = button;
+    zoom.showModal();
+  }
+});
+zoom.addEventListener('click', () => zoom.close());
+zoom.addEventListener('close', () => {
+  zoom.querySelector('img').removeAttribute('src');
+  if (zoomedFrom?.isConnected) zoomedFrom.focus();
+  zoomedFrom = null;
+});
+
+// The player renders the cover without knowing whether it is loaded
 Idiomorph.defaults.callbacks.beforeAttributeUpdated = (name, el) =>
-  !(name === 'hidden' && el instanceof HTMLImageElement && el.matches(covers));
+  !(name === 'hidden' && el instanceof HTMLImageElement && el.matches(covers)) &&
+  !(name === 'disabled' && el.matches('button.cover'));

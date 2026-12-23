@@ -211,3 +211,17 @@ func TestPlayerMountName(t *testing.T) {
 		t.Errorf("the mount name is not in a span of its own:\n%s", body)
 	}
 }
+
+// A cover zooms, from a button; an icon in its place does not.
+func TestPlayerCoverZoom(t *testing.T) {
+	body := playerPage(t, &mpdplayer.Playback{State: "play", Source: mpdplayer.SourceMount, Mount: "KEY", File: "KEY/a.flac"})
+	for _, want := range []string{`<button type="button" class="cover" aria-label="Zoom the cover" title="Zoom the cover" disabled>`, `<dialog id="cover-zoom"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in the page with a cover", want)
+		}
+	}
+	body = playerPage(t, &mpdplayer.Playback{State: "play", Source: mpdplayer.SourceStream, URL: "https://radio.example/fip"})
+	if !strings.Contains(body, `<div class="cover">`) || strings.Contains(body, `<button type="button" class="cover"`) {
+		t.Errorf("not a plain cover without a picture:\n%s", body)
+	}
+}

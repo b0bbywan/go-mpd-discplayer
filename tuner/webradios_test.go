@@ -1,6 +1,7 @@
 package tuner
 
 import (
+	"context"
 	"errors"
 	"os"
 	"reflect"
@@ -140,4 +141,27 @@ func TestWebradiosUnavailable(t *testing.T) {
 		}
 	}
 	assertCalls(t, client)
+}
+
+// fakeDirectory finds a webradio named after the search.
+type fakeDirectory struct{}
+
+func (fakeDirectory) Search(_ context.Context, q webradios.Query) ([]webradios.Webradio, bool, error) {
+	return []webradios.Webradio{{Name: q.Name}}, true, nil
+}
+
+func (fakeDirectory) FilterValues(_ context.Context, f webradios.Filter, q webradios.FilterQuery) ([]webradios.FilterValue, bool, error) {
+	return []webradios.FilterValue{{Value: string(f), Name: q.Name}}, true, nil
+}
+
+func TestSearchWebradios(t *testing.T) {
+	tu := newTestTuner(&fakeClient{}, &fakeMounter{})
+	tu.directories = webradios.Directories{"fake": fakeDirectory{}}
+	found, more, err := tu.SearchWebradios(t.Context(), "fake", webradios.Query{Name: "FIP"})
+	if err != nil || !more || len(found) != 1 || found[0].Name != "FIP" {
+		t.Errorf("SearchWebradios() = %+v, %v, %v", found, more, err)
+	}
+	if _, _, err := tu.SearchWebradios(t.Context(), "other", webradios.Query{}); !errors.Is(err, webradios.ErrUnknownDirectory) {
+		t.Errorf("SearchWebradios() of an unknown directory: error = %v, want ErrUnknownDirectory", err)
+	}
 }

@@ -22,7 +22,7 @@ var errFake = playertest.ErrFake
 
 // newReadyTuner is a tuner of p MPD has already answered.
 func newReadyTuner(p *player.Player, discFile state.DiscFile) *Tuner {
-	tu := New(context.Background(), p, discFile)
+	tu := New(context.Background(), p, nil, discFile)
 	close(tu.ready)
 	return tu
 }

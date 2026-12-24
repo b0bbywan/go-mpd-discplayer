@@ -44,6 +44,9 @@ const (
 	OrderName       Order = "name"
 )
 
+// Orders are all of them, the default one first.
+var Orders = []Order{OrderPopularity, OrderBitrate, OrderName}
+
 // Query tells the webradios to search. A zero filter is not applied.
 type Query struct {
 	Name        string // part of the name

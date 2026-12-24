@@ -59,7 +59,7 @@ func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action A
 	case ActionMountEject:
 		return player.EjectMount(action.Mount)
 	case ActionStreamPlay:
-		return player.PlayURL(action.URL)
+		return player.PlayStream(action.URL)
 	case ActionPlay:
 		return player.Play()
 	case ActionPause:

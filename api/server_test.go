@@ -112,8 +112,8 @@ func (f *fakePlayer) PlayDisc(drive string) error {
 	return f.err
 }
 
-func (f *fakePlayer) PlayURL(url string) error {
-	f.calls = append(f.calls, "play_url "+url)
+func (f *fakePlayer) PlayStream(w webradios.Webradio) error {
+	f.calls = append(f.calls, "play_stream "+w.URL)
 	return f.err
 }
 
@@ -247,7 +247,7 @@ func TestStreamPassesURL(t *testing.T) {
 	player := &fakePlayer{}
 	serveBody(t, player, http.MethodPost, "/player/stream/play",
 		http.Header{"Content-Type": {"application/json"}}, `{"url": "http://radio.example.com:8000/live"}`)
-	if len(player.calls) != 1 || player.calls[0] != "play_url http://radio.example.com:8000/live" {
+	if len(player.calls) != 1 || player.calls[0] != "play_stream http://radio.example.com:8000/live" {
 		t.Errorf("calls = %v", player.calls)
 	}
 }

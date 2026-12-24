@@ -245,8 +245,8 @@ func (s *Server) registerPlayerRoutes(p Player) {
 
 	s.mux.HandleFunc(
 		"POST /player/stream/play",
-		withBody(validateStream, func(w http.ResponseWriter, r *http.Request, req *streamRequest) {
-			handleActionError(w, p.PlayURL(req.URL))
+		withBody(validateStream, func(w http.ResponseWriter, r *http.Request, req *webradios.Webradio) {
+			handleActionError(w, p.PlayStream(*req))
 		}),
 	)
 }

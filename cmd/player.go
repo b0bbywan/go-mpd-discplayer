@@ -280,8 +280,8 @@ func (p *Player) startDisc(ctx context.Context, drive string, res *cue.Result) e
 	return nil
 }
 
-// PlayURL replaces the queue with url, a webradio for instance, and starts playback.
-func (p *Player) PlayURL(url string) error {
+// PlayStream replaces the queue with url, a webradio for instance, and starts playback.
+func (p *Player) PlayStream(url string) error {
 	if err := p.Client.StartPlayback(url); err != nil {
 		return fmt.Errorf("error playing %s: %w", url, err)
 	}

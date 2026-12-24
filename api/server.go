@@ -29,7 +29,7 @@ type Player interface {
 	ClearMount(name string) error // stop the USB storage and remove its files from the queue
 	EjectMount(name string) error // unmount a USB storage from MPD
 
-	PlayURL(url string) error // play a stream
+	PlayStream(w webradios.Webradio) error // play a webradio, saved or not, from its URL
 
 	AddWebradio(w webradios.Webradio) (webradios.Webradio, error)                                                    // save a webradio, wrapping webradios.ErrExists for its URL saved already
 	UpdateWebradio(id string, w webradios.Webradio) (webradios.Webradio, error)                                      // replace the webradio id with w

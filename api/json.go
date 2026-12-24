@@ -12,10 +12,6 @@ import (
 
 const maxRequestBodySize = 1 << 20 // 1 MB
 
-type streamRequest struct {
-	URL string `json:"url"`
-}
-
 // withBody parses and validates a JSON request body, then calls next.
 func withBody[T any](
 	validate func(*T) error,
@@ -66,9 +62,10 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 // validateStream accepts http and https URLs only: the route is meant for
-// webradios, not for files on the player.
-func validateStream(req *streamRequest) error {
-	if !webradios.IsWebURL(req.URL) {
+// webradios, not for files on the player. The other fields are not checked: only
+// the URL is played, and nothing is saved.
+func validateStream(w *webradios.Webradio) error {
+	if !webradios.IsWebURL(w.URL) {
 		return errors.New("url must be an http or https URL")
 	}
 	return nil

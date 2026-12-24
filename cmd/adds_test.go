@@ -12,6 +12,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 func TestAddContexts(t *testing.T) {
@@ -255,7 +256,7 @@ func TestActionCancelsDiscPlay(t *testing.T) {
 		{"next", (*Tuner).Next, []string{"Next"}},
 		{"previous", (*Tuner).Previous, []string{"Previous"}},
 		{"stop", (*Tuner).Stop, []string{"Stop"}},
-		{"stream", func(tu *Tuner) error { return tu.PlayURL("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}},
+		{"stream", func(tu *Tuner) error { return tu.PlayStream(webradios.Webradio{URL: "http://radio/stream"}) }, []string{"StartPlayback http://radio/stream"}},
 		{"disc stop", (*Tuner).StopDisc, []string{"StopIfPlaying cdda:// .disc-cuer/"}},
 		{"disc clear", (*Tuner).ClearDisc, []string{"StopAndRemove cdda:// .disc-cuer/"}},
 	}
@@ -299,7 +300,7 @@ func TestActionCancelsMountPlay(t *testing.T) {
 		{"next", (*Tuner).Next, "Next"},
 		{"previous", (*Tuner).Previous, "Previous"},
 		{"stop", (*Tuner).Stop, "Stop"},
-		{"stream", func(tu *Tuner) error { return tu.PlayURL("http://radio/stream") }, "StartPlayback http://radio/stream"},
+		{"stream", func(tu *Tuner) error { return tu.PlayStream(webradios.Webradio{URL: "http://radio/stream"}) }, "StartPlayback http://radio/stream"},
 		{"mount stop", func(tu *Tuner) error { return tu.StopMount("KEY") }, "StopIfPlaying KEY/"},
 		{"mount clear", func(tu *Tuner) error { return tu.ClearMount("KEY") }, "StopAndRemove KEY/"},
 	}

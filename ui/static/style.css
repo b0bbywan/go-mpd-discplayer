@@ -229,7 +229,7 @@ input::placeholder { color: var(--muted); }
   .player .pill { max-width: 100%; }
   .player .pill .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .player .transport { grid-area: 2 / 2; align-self: end; justify-content: flex-start; gap: 6px; }
-  .player .transport .button { min-width: 36px; width: 36px; height: 36px; padding: 0; }
+  .player .transport .button, .medium .button { min-width: 36px; width: 36px; height: 36px; padding: 0; }
   .player .progress { grid-area: 3 / 1 / 4 / 3; margin-top: 14px; }
 }
 

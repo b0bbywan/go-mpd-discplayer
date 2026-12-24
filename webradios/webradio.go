@@ -1,4 +1,5 @@
-// Package webradios holds the webradios saved in a playlist of MPD.
+// Package webradios holds the webradios saved in a playlist of MPD, and what
+// searches others in the directories of the web.
 package webradios
 
 import (

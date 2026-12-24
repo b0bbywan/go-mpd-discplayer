@@ -13,9 +13,9 @@ import (
 	"github.com/jochenvg/go-udev"
 	"github.com/spf13/viper"
 
+	"github.com/b0bbywan/go-disc-cuer/cdrom"
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-disc-cuer/types"
-	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
@@ -200,7 +200,7 @@ func audioDiscDrive(drive string) (string, error) {
 }
 
 func (p *Player) setDiscSpeed(drive string) {
-	if err := hwcontrol.SetDiscSpeed(drive, p.discSpeed); err != nil {
+	if err := cdrom.SetSpeed(drive, p.discSpeed); err != nil {
 		log.Printf("warning: failed to set disc speed on %s: %v", drive, err)
 	}
 }
@@ -451,7 +451,7 @@ func (p *Player) EjectDisc(drive string) error {
 	if err := p.ClearDisc(); err != nil {
 		log.Printf("warning: %v", err)
 	}
-	if err := hwcontrol.EjectDisc(drive); err != nil {
+	if err := cdrom.Eject(drive); err != nil {
 		return fmt.Errorf("error ejecting %s: %w", drive, err)
 	}
 	return nil

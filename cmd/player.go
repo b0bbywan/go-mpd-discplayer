@@ -20,6 +20,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios/radiobrowser"
 )
 
 const AppName = "mpd-discplayer"
@@ -79,6 +80,8 @@ type Player struct {
 	Client    playerClient
 	Notifier  *notifications.Notifier
 	scheduler *scheduler
+	// Directories are the webradio directories to search, by name
+	Directories map[string]webradios.Directory
 
 	// Set once by setupFolders. The daemon calls it while the web API runs:
 	// the Tuner reads them only once it is ready.
@@ -105,6 +108,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	viper.SetDefault("AudioBackend", "pulse")
 	viper.SetDefault("PulseServer", "")
 	viper.SetDefault("MountConfig", "mpd")
+	viper.SetDefault("Webradios.RadioBrowser.Enabled", true)
 	viper.SetDefault("Schedule", make(map[string]string))
 
 	// Load from configuration file, environment variables, and CLI flags
@@ -152,15 +156,26 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	scheduler := newScheduler(schedules)
 
 	return &Player{
-		cancel:     cancel,
-		discSpeed:  viper.GetInt("DiscSpeed"),
-		Client:     mpdClient,
-		Notifier:   notifier,
-		scheduler:  scheduler,
-		folders:    configuredFolders(),
-		newCuer:    cuerBuilder(),
-		newMounter: newMounter,
+		cancel:      cancel,
+		discSpeed:   viper.GetInt("DiscSpeed"),
+		Client:      mpdClient,
+		Notifier:    notifier,
+		scheduler:   scheduler,
+		Directories: webradioDirectories(),
+		folders:     configuredFolders(),
+		newCuer:     cuerBuilder(),
+		newMounter:  newMounter,
 	}, nil
+}
+
+// webradioDirectories are the webradio directories enabled in the
+// configuration.
+func webradioDirectories() map[string]webradios.Directory {
+	directories := map[string]webradios.Directory{}
+	if viper.GetBool("Webradios.RadioBrowser.Enabled") {
+		directories[radiobrowser.Name] = radiobrowser.New(AppName + "/" + AppVersion)
+	}
+	return directories
 }
 
 func (p *Player) Close() {

@@ -3,6 +3,8 @@ package webradios
 import (
 	"context"
 	"fmt"
+	"log"
+	"sync"
 )
 
 // Directories are the directories to search, by name.
@@ -25,6 +27,24 @@ func (d Directories) FilterValues(ctx context.Context, directory string, f Filte
 		return nil, false, err
 	}
 	return dir.FilterValues(ctx, f, q)
+}
+
+// ReportPlay tells the directories asking for it that w is played, and waits for
+// their answers. A failure is only logged.
+func (d Directories) ReportPlay(ctx context.Context, w Webradio) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for name, dir := range d {
+		reporter, ok := dir.(PlayReporter)
+		if !ok {
+			continue
+		}
+		wg.Go(func() {
+			if err := reporter.ReportPlay(ctx, w); err != nil {
+				log.Printf("warning: failed to report the play of %s to %s: %v", w.URL, name, err)
+			}
+		})
+	}
 }
 
 func (d Directories) get(name string) (Directory, error) {

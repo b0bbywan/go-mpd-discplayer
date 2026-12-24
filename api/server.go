@@ -37,6 +37,8 @@ type Player interface {
 	RemoveWebradio(id string) error                                                                                  // remove the webradio id
 	PlayWebradio(id string) error                                                                                    // play the webradio id
 
+	SearchWebradios(ctx context.Context, directory string, q webradios.Query) (found []webradios.Webradio, more bool, err error) // search a page of the webradios of directory, wrapping webradios.ErrUnknownDirectory or ErrUnavailable
+
 	Play() error     // resume playback, or start the queue again after a stop
 	Pause() error    // pause playback, whatever is playing
 	Next() error     // play the next song of the queue
@@ -66,6 +68,7 @@ func NewServer(cfg Config, player Player) *Server {
 		config: cfg,
 	}
 	server.registerPlayerRoutes(player)
+	server.registerSearchRoute(player)
 	return server
 }
 

@@ -337,17 +337,18 @@ func writeWebradio(w http.ResponseWriter, saved webradios.Webradio, err error, s
 }
 
 // writeError writes err as plain text, with the HTTP status telling what
-// failed: 502 for MPD, 404 for something unknown, a song without cover or the
-// webradios without their folder, 409 for the disc drives or a webradio saved
-// already, 400 for an invalid webradio.
+// failed: 502 for MPD or a webradio directory, 404 for something unknown, a song
+// without cover or the webradios without their folder, 409 for the disc drives
+// or a webradio saved already, 400 for an invalid webradio or search.
 func writeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, mpdplayer.ErrMPD):
+	case errors.Is(err, mpdplayer.ErrMPD), errors.Is(err, webradios.ErrUnavailable):
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	case errors.Is(err, mpdplayer.ErrUnknownMount), errors.Is(err, mpdplayer.ErrNoCover),
-		errors.Is(err, webradios.ErrUnknown), errors.Is(err, webradios.ErrNoFolder):
+		errors.Is(err, webradios.ErrUnknown), errors.Is(err, webradios.ErrNoFolder),
+		errors.Is(err, webradios.ErrUnknownDirectory):
 		http.Error(w, err.Error(), http.StatusNotFound)
-	case errors.Is(err, webradios.ErrInvalid):
+	case errors.Is(err, webradios.ErrInvalid), errors.Is(err, errInvalidSearch):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, webradios.ErrExists):
 		http.Error(w, err.Error(), http.StatusConflict)

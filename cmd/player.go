@@ -22,6 +22,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios/radiobrowser"
 )
 
 const (
@@ -86,6 +87,8 @@ type Player struct {
 	Mounter   deviceMounter
 	scheduler *scheduler
 	Webradios webradios.File // "" while the playlist folder of MPD is unknown
+	// Directories are the webradio directories to search, by name
+	Directories map[string]webradios.Directory
 }
 
 func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) {
@@ -101,6 +104,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	viper.SetDefault("AudioBackend", "pulse")
 	viper.SetDefault("PulseServer", "")
 	viper.SetDefault("MountConfig", "mpd")
+	viper.SetDefault("Webradios.RadioBrowser.Enabled", true)
 	viper.SetDefault("Schedule", make(map[string]string))
 
 	// Load from configuration file, environment variables, and CLI flags
@@ -176,7 +180,19 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		Mounter:   mounter,
 		scheduler: scheduler,
 		Webradios: webradioFile(viper.GetString("MPDPlaylistFolder")),
+
+		Directories: webradioDirectories(),
 	}, nil
+}
+
+// webradioDirectories are the webradio directories enabled in the
+// configuration.
+func webradioDirectories() map[string]webradios.Directory {
+	directories := map[string]webradios.Directory{}
+	if viper.GetBool("Webradios.RadioBrowser.Enabled") {
+		directories[radiobrowser.Name] = radiobrowser.New(AppName + "/" + AppVersion)
+	}
+	return directories
 }
 
 // webradioFile is the webradio playlist of the MPD playlist folder dir, ""

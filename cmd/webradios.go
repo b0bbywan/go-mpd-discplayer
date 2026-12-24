@@ -1,10 +1,21 @@
 package cmd
 
 import (
+	"context"
+	"fmt"
 	"log"
 
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
+
+// SearchWebradios searches the webradios of directory.
+func (t *Tuner) SearchWebradios(ctx context.Context, directory string, q webradios.Query) (found []webradios.Webradio, more bool, err error) {
+	d, ok := t.player.Directories[directory]
+	if !ok {
+		return nil, false, fmt.Errorf("%s: %w", directory, webradios.ErrUnknownDirectory)
+	}
+	return d.Search(ctx, q)
+}
 
 // The webradios of the API. Each change reads the playlist again: another
 // client may have changed it through MPD, or by hand.

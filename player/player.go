@@ -22,10 +22,11 @@ import (
 // Player drives MPD and the drives. It knows nothing of what is plugged in or
 // playing, only the folders found by SetupFolders: the state is the Tuner's.
 type Player struct {
-	client     Client
-	notifier   *notifications.Notifier
-	discSpeed  int
-	trackCount func(drive string) (int, error)
+	client      Client
+	notifier    *notifications.Notifier
+	discSpeed   int
+	directories map[string]webradios.Directory
+	trackCount  func(drive string) (int, error)
 
 	// Set once by SetupFolders. The daemon calls it while the web API runs:
 	// the Tuner reads them only once it is ready.
@@ -140,6 +141,24 @@ func (p *Player) WriteWebradios(list []webradios.Webradio) error {
 		return webradios.ErrNoFolder
 	}
 	return p.webradios.Write(list)
+}
+
+// SearchWebradios searches the webradios of directory. It fails with
+// webradios.ErrUnknownDirectory for one that is not enabled.
+func (p *Player) SearchWebradios(ctx context.Context, directory string, q webradios.Query) (found []webradios.Webradio, more bool, err error) {
+	d, err := p.webradioDirectory(directory)
+	if err != nil {
+		return nil, false, err
+	}
+	return d.Search(ctx, q)
+}
+
+func (p *Player) webradioDirectory(name string) (webradios.Directory, error) {
+	d, ok := p.directories[name]
+	if !ok {
+		return nil, fmt.Errorf("%s: %w", name, webradios.ErrUnknownDirectory)
+	}
+	return d, nil
 }
 
 // Play resumes playback, or starts the queue again after a stop.

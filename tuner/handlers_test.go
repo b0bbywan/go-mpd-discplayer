@@ -27,9 +27,10 @@ func newReadyTuner(p *player.Player, discFile state.DiscFile) *Tuner {
 	return tu
 }
 
-// newTestTuner is a ready tuner without cuer nor disc file.
-func newTestTuner(client *fakeClient, mounter *fakeMounter) *Tuner {
-	return newReadyTuner(playertest.New(client, nil, mounter), "")
+// newTestTuner is a ready tuner without cuer nor disc file. opts change the
+// config of its player.
+func newTestTuner(client *fakeClient, mounter *fakeMounter, opts ...func(*player.Config)) *Tuner {
+	return newReadyTuner(playertest.New(client, nil, mounter, opts...), "")
 }
 
 // callHandler runs the callback of the handler of kind for event.

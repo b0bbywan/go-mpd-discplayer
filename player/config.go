@@ -70,6 +70,9 @@ type Config struct {
 	DiscSpeed int
 	Folders   mpdplayer.Folders // "" for one MPD has to tell
 
+	// Directories are the webradio directories to search, by name
+	Directories map[string]webradios.Directory
+
 	// TrackCount reads the number of tracks from the TOC of the disc in drive,
 	// nil for mpdplayer.TrackCount.
 	TrackCount func(drive string) (int, error)
@@ -88,13 +91,14 @@ func New(cfg Config) *Player {
 		cfg.TrackCount = mpdplayer.TrackCount
 	}
 	return &Player{
-		client:     cfg.Client,
-		notifier:   cfg.Notifier,
-		discSpeed:  cfg.DiscSpeed,
-		folders:    cfg.Folders,
-		trackCount: cfg.TrackCount,
-		newCuer:    cfg.NewCuer,
-		newMounter: cfg.NewMounter,
+		client:      cfg.Client,
+		notifier:    cfg.Notifier,
+		discSpeed:   cfg.DiscSpeed,
+		directories: cfg.Directories,
+		folders:     cfg.Folders,
+		trackCount:  cfg.TrackCount,
+		newCuer:     cfg.NewCuer,
+		newMounter:  cfg.NewMounter,
 	}
 }
 

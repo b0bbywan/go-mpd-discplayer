@@ -19,6 +19,8 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
 	"github.com/b0bbywan/go-mpd-discplayer/player"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios/radiobrowser"
 )
 
 const AppName = "mpd-discplayer"
@@ -40,6 +42,7 @@ func readConfig() error {
 	viper.SetDefault("AudioBackend", "pulse")
 	viper.SetDefault("PulseServer", "")
 	viper.SetDefault("MountConfig", "mpd")
+	viper.SetDefault("Webradios.RadioBrowser.Enabled", true)
 	viper.SetDefault("Schedule", make(map[string]string))
 	viper.SetDefault("API.Enabled", false)
 	viper.SetDefault("API.Bind", "127.0.0.1")
@@ -94,12 +97,13 @@ func NewPlayer(ctx context.Context) (*player.Player, error) {
 		viper.GetString("SoundsLocation"),
 	)
 	return player.New(player.Config{
-		Client:     mpdClient,
-		Notifier:   notifications.NewNotifier(notificationConfig),
-		DiscSpeed:  viper.GetInt("DiscSpeed"),
-		Folders:    configuredFolders(),
-		NewCuer:    cuerBuilder(),
-		NewMounter: newMounter,
+		Client:      mpdClient,
+		Notifier:    notifications.NewNotifier(notificationConfig),
+		DiscSpeed:   viper.GetInt("DiscSpeed"),
+		Folders:     configuredFolders(),
+		Directories: webradioDirectories(),
+		NewCuer:     cuerBuilder(),
+		NewMounter:  newMounter,
 	}), nil
 }
 
@@ -152,6 +156,16 @@ func mounterBuilder(client *mpdplayer.ReconnectingMPDClient) (func(library strin
 		}
 		return mounter, nil
 	}, nil
+}
+
+// webradioDirectories are the webradio directories enabled in the
+// configuration.
+func webradioDirectories() map[string]webradios.Directory {
+	directories := map[string]webradios.Directory{}
+	if viper.GetBool("Webradios.RadioBrowser.Enabled") {
+		directories[radiobrowser.Name] = radiobrowser.New(AppName + "/" + AppVersion)
+	}
+	return directories
 }
 
 // schedules returns the URI to play at each cron schedule.

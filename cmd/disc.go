@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/b0bbywan/go-disc-cuer/cdrom"
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-disc-cuer/types"
 	"github.com/b0bbywan/go-disc-cuer/utils"
@@ -21,7 +22,13 @@ import (
 )
 
 // readTrackCount reads the number of tracks from the TOC of the disc in drive.
-var readTrackCount = utils.GetTrackCount
+var readTrackCount = func(drive string) (int, error) {
+	toc, err := cdrom.Read(drive)
+	if err != nil {
+		return 0, err
+	}
+	return toc.Last(), nil
+}
 
 // cueCache resolves CUE sheets with go-disc-cuer and reads back the cached
 // ones from its cache location.

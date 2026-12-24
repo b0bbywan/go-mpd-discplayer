@@ -159,6 +159,60 @@ func withDirectories(directories map[string]webradios.Directory) func(*player.Co
 	return func(cfg *player.Config) { cfg.Directories = directories }
 }
 
+// reportedDirectory is told of the webradios played, and answers err.
+type reportedDirectory struct {
+	fakeDirectory
+	played chan webradios.Webradio
+	err    error
+}
+
+func (d reportedDirectory) ReportPlay(_ context.Context, w webradios.Webradio) error {
+	d.played <- w
+	return d.err
+}
+
+func TestReportPlay(t *testing.T) {
+	found := webradios.Webradio{URL: "https://c.example/live", RadioBrowserUUID: "uuid"}
+	tests := []struct {
+		name string
+		play func(*Tuner) error
+		fail string // the MPD operation failing
+		err  error  // the one of the report
+		want []webradios.Webradio
+	}{
+		{"saved", func(tu *Tuner) error { return tu.PlayWebradio(radioB.ID()) }, "", nil, []webradios.Webradio{radioB}},
+		{"not saved", func(tu *Tuner) error { return tu.PlayStream(found) }, "", nil, []webradios.Webradio{found}},
+		{"report failing", func(tu *Tuner) error { return tu.PlayStream(found) }, "", errFake, []webradios.Webradio{found}},
+		{"saved, not started", func(tu *Tuner) error { return tu.PlayWebradio(radioB.ID()) }, "StartPlaylistEntry", nil, nil},
+		{"not saved, not started", func(tu *Tuner) error { return tu.PlayStream(found) }, "StartPlayback", nil, nil},
+		{"resumed", (*Tuner).Play, "", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeClient{Fail: map[string]bool{tt.fail: true}}
+			client.Folders.Playlists = t.TempDir()
+			directory := reportedDirectory{played: make(chan webradios.Webradio, 2), err: tt.err}
+			// One that does not ask for the plays is left alone
+			tu := newTestTuner(client, &fakeMounter{}, withDirectories(map[string]webradios.Directory{"reported": directory, "other": fakeDirectory{}}))
+			if err := tu.player.WriteWebradios([]webradios.Webradio{radioA, radioB}); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.play(tu); (err != nil) != (tt.fail != "") {
+				t.Errorf("play error = %v, want one: %v", err, tt.fail != "")
+			}
+			tu.wg.Wait()
+			close(directory.played)
+			var got []webradios.Webradio
+			for w := range directory.played {
+				got = append(got, w)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("reported = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestSearchWebradios(t *testing.T) {
 	tu := newTestTuner(&fakeClient{}, &fakeMounter{}, withDirectories(map[string]webradios.Directory{"fake": fakeDirectory{}}))
 	found, more, err := tu.SearchWebradios(t.Context(), "fake", webradios.Query{Name: "FIP"})

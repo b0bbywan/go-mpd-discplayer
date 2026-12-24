@@ -58,7 +58,7 @@ Download the binary for your architecture from the [releases page](https://githu
 
 ```bash
 # Debian / Raspberry Pi OS (mpd brings libcdio-paranoia for CD playback)
-sudo apt install libdiscid0 libudev1
+sudo apt install libudev1
 ```
 
 ### Build from source
@@ -69,10 +69,10 @@ Install the dev libraries first:
 
 ```bash
 # Debian
-sudo apt install gcc libdiscid-dev libudev-dev libasound2-dev pkg-config
+sudo apt install gcc libudev-dev libasound2-dev pkg-config
 
 # Fedora
-sudo dnf install gcc libdiscid-devel systemd-devel alsa-lib-devel pkgconf
+sudo dnf install gcc systemd-devel alsa-lib-devel pkgconf
 ```
 
 Then:

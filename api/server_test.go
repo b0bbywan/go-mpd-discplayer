@@ -113,7 +113,7 @@ func (f *fakePlayer) PlayDisc(drive string) error {
 }
 
 func (f *fakePlayer) PlayStream(w webradios.Webradio) error {
-	f.calls = append(f.calls, "play_stream "+w.URL)
+	f.calls = append(f.calls, strings.TrimSpace("play_stream "+w.URL+" "+w.RadioBrowserUUID))
 	return f.err
 }
 
@@ -249,6 +249,16 @@ func TestStreamPassesURL(t *testing.T) {
 		http.Header{"Content-Type": {"application/json"}}, `{"url": "http://radio.example.com:8000/live"}`)
 	if len(player.calls) != 1 || player.calls[0] != "play_stream http://radio.example.com:8000/live" {
 		t.Errorf("calls = %v", player.calls)
+	}
+}
+
+// The fields other than the URL are optional, and not checked.
+func TestStreamPassesWebradio(t *testing.T) {
+	player := &fakePlayer{}
+	rec := serveBody(t, player, http.MethodPost, "/player/stream/play", http.Header{"Content-Type": {"application/json"}},
+		`{"url": "http://radio.example/", "image": "not a URL", "genre": null, "radiobrowser_uuid": "uuid"}`)
+	if rec.Code != http.StatusAccepted || !reflect.DeepEqual(player.calls, []string{"play_stream http://radio.example/ uuid"}) {
+		t.Errorf("status = %d, calls = %v", rec.Code, player.calls)
 	}
 }
 

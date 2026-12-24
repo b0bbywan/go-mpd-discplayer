@@ -296,7 +296,7 @@ func (t *Tuner) ClearDisc() error {
 
 func (t *Tuner) PlayStream(w webradios.Webradio) error {
 	t.plays.cancelAll()
-	return t.player.PlayStream(w.URL)
+	return t.startWebradio(w, func() error { return t.player.PlayStream(w.URL) })
 }
 
 func (t *Tuner) Play() error {

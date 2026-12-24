@@ -69,7 +69,33 @@ func (t *Tuner) PlayWebradio(id string) error {
 	if err != nil {
 		return err
 	}
-	return t.player.PlayWebradio(pos)
+	return t.startWebradio(list[pos], func() error { return t.player.PlayWebradio(pos) })
+}
+
+// startWebradio starts w with start: every webradio the web API plays goes
+// through it, saved or not.
+func (t *Tuner) startWebradio(w webradios.Webradio, start func() error) error {
+	if err := start(); err != nil {
+		return err
+	}
+	t.reportPlay(w)
+	return nil
+}
+
+// reportPlay tells the directories asking for it that w is played, without
+// waiting for them: the playback does not depend on them.
+func (t *Tuner) reportPlay(w webradios.Webradio) {
+	for name, directory := range t.player.Directories {
+		reporter, ok := directory.(webradios.PlayReporter)
+		if !ok {
+			continue
+		}
+		t.wg.Go(func() {
+			if err := reporter.ReportPlay(t.ctx, w); err != nil {
+				log.Printf("warning: failed to report the play of %s to %s: %v", w.URL, name, err)
+			}
+		})
+	}
 }
 
 // changeWebradios writes the webradios change returns from the ones of the

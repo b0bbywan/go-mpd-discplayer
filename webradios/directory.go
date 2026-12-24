@@ -22,6 +22,13 @@ type Directory interface {
 	Search(ctx context.Context, q Query) (found []Webradio, more bool, err error)
 }
 
+// PlayReporter is a Directory that asks to be told of the webradios played.
+type PlayReporter interface {
+	// ReportPlay does nothing for a webradio that is not from the directory,
+	// which the directory tells from its own fields.
+	ReportPlay(ctx context.Context, w Webradio) error
+}
+
 // Order is how the webradios found are sorted.
 type Order string
 

@@ -32,6 +32,14 @@ type fakeTuner struct {
 	// songCover and songCoverErr are what SongCover returns
 	songCover    []byte
 	songCoverErr error
+	// found and more are what SearchWebradios returns
+	found []webradios.Webradio
+	more  bool
+}
+
+func (f *fakeTuner) SearchWebradios(_ context.Context, directory string, q webradios.Query) ([]webradios.Webradio, bool, error) {
+	f.calls = append(f.calls, fmt.Sprintf("search_webradios %s %+v", directory, q))
+	return f.found, f.more, f.err
 }
 
 func (f *fakeTuner) SongCover(uri string) ([]byte, error) {

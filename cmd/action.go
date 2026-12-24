@@ -77,7 +77,7 @@ func ExecuteAction(ctx context.Context, p *player.Player, out io.Writer, action 
 // playDisc plays the disc in drive with a Tuner of its own. It has no disc
 // file: the one of the daemon is left alone.
 func playDisc(ctx context.Context, p *player.Player, drive string) error {
-	tu := tuner.New(ctx, p, "")
+	tu := tuner.New(ctx, p, nil, "")
 	defer tu.Close()
 	if err := tu.Setup(); err != nil {
 		return err

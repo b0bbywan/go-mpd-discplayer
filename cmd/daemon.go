@@ -25,7 +25,7 @@ func RunDaemon(ctx context.Context, cancel context.CancelFunc, p *player.Player)
 	if err != nil {
 		log.Printf("warning: the disc is not kept across restarts: %v", err)
 	}
-	tu := tuner.New(ctx, p, discFile)
+	tu := tuner.New(ctx, p, webradioDirectories(), discFile)
 	defer tu.Close()
 
 	events := make(chan detect.DeviceEvent)

@@ -20,7 +20,7 @@ import (
 func newUnreadyTuner(t *testing.T, client *fakeClient, cuer player.Cuer) *Tuner {
 	t.Helper()
 	p := playertest.NewUnready(client, cuer, &fakeMounter{RelPath: "KEY"}, noTrackCount(t))
-	return New(context.Background(), p, "")
+	return New(context.Background(), p, nil, "")
 }
 
 func TestTunerSetsUpOnFirstConnection(t *testing.T) {
@@ -58,7 +58,7 @@ func TestTunerSetupRetries(t *testing.T) {
 				}
 				return &fakeMounter{}, nil
 			},
-		}), "")
+		}), nil, "")
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -117,7 +117,7 @@ func TestDevicesWaitForMPD(t *testing.T) {
 func TestRunStopsWhileWaitingForMPD(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	runUntilDone(t, New(ctx, player.New(player.Config{}), ""), make(chan detect.DeviceEvent))
+	runUntilDone(t, New(ctx, player.New(player.Config{}), nil, ""), make(chan detect.DeviceEvent))
 }
 
 // Played before MPD answers, the disc would be kept without its metadata.

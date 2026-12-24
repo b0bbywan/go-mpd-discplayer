@@ -34,13 +34,14 @@ type queuedEvent struct {
 // follows MPD and the devices, and cancels what an action or a removal takes
 // over. The web API drives it.
 type Tuner struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	wg       sync.WaitGroup
-	player   *player.Player
-	handlers []handler
-	store    state.Store
-	discFile state.DiscFile // "" without a runtime directory, a restart then reads the TOC again
+	ctx         context.Context
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	player      *player.Player
+	directories webradios.Directories
+	handlers    []handler
+	store       state.Store
+	discFile    state.DiscFile // "" without a runtime directory, a restart then reads the TOC again
 
 	// ready is closed once MPD has answered and the player works in its
 	// folders. The device events wait for it in their queue. An action of the
@@ -74,11 +75,11 @@ type Tuner struct {
 // errNotReady is an action asked before MPD has answered for the first time.
 var errNotReady = fmt.Errorf("%w: no connection to MPD yet", mpdplayer.ErrMPD)
 
-// New returns the Tuner driving p until ctx is done, keeping the disc across
-// restarts in discFile, unless it is "".
-func New(ctx context.Context, p *player.Player, discFile state.DiscFile) *Tuner {
+// New returns the Tuner driving p until ctx is done, searching the webradios in
+// directories, and keeping the disc across restarts in discFile, unless it is "".
+func New(ctx context.Context, p *player.Player, directories webradios.Directories, discFile state.DiscFile) *Tuner {
 	ctx, cancel := context.WithCancel(ctx)
-	t := &Tuner{ctx: ctx, cancel: cancel, player: p, discFile: discFile, ready: make(chan struct{})}
+	t := &Tuner{ctx: ctx, cancel: cancel, player: p, directories: directories, discFile: discFile, ready: make(chan struct{})}
 	t.newDiscHandler()
 	t.newUSBHandler()
 	return t

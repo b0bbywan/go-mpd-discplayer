@@ -1,25 +1,31 @@
+{{/* The list is there, empty or not, once the playlist is known: ui.js then shows
+what needs it */}}
 {{define "webradios"}}
-{{- if .Webradios}}
-<ul>
+{{- if .Available}}
+<ul id="saved-list">
   {{- range .Webradios}}
-  <li class="medium">
-    <div class="thumb">
-      {{template "icon-source" "radio"}}
-      {{- if .Image}}
-      <img src="{{.Image}}" alt="" referrerpolicy="no-referrer">
-      {{- end}}
-    </div>
-    <div class="about">
-      <p class="title" title="{{.Name}}">{{.Name}}</p>
-      <p class="hint" title="{{.URL}}">{{or .Details .URL}}</p>
-    </div>
+  <li class="medium" data-webradio="{{.ID}}">
+    {{template "webradio-about" .}}
     {{- template "playing" .Playing}}
     {{- if not .Playing}}
     <button type="button" class="button primary" aria-label="Play {{.Name}}" title="Play" hx-post="player/webradios/{{.ID}}/play" hx-swap="none">{{template "icon-play"}}</button>
     {{- end}}
-    <button type="button" id="edit-{{.ID}}" class="button" aria-label="Edit {{.Name}}" title="Edit" data-edit-webradio="{{.ID}}" data-name="{{.Name}}" data-url="{{.URL}}" data-image="{{.Image}}">{{template "icon-edit"}}</button>
+    <button type="button" id="edit-{{.ID}}" class="button" aria-label="Edit {{.Name}}" title="Edit" data-edit data-name="{{.Name}}" data-url="{{.URL}}" data-image="{{.Image}}">{{template "icon-edit"}}</button>
   </li>
   {{- end}}
 </ul>
 {{- end}}
+{{- end}}
+
+{{define "webradio-about"}}
+<div class="thumb">
+  {{template "icon-source" "radio"}}
+  {{- if .Image}}
+  <img src="{{.Image}}" alt="" loading="lazy" referrerpolicy="no-referrer">
+  {{- end}}
+</div>
+<div class="about">
+  <p class="title" title="{{.Name}}">{{.Name}}</p>
+  <p class="hint" title="{{.URL}}">{{or .Details .URL}}</p>
+</div>
 {{- end}}

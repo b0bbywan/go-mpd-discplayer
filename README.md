@@ -33,11 +33,11 @@
 
 - **Automated Audio Disc Playback:** Detects and plays inserted audio discs using `go-disc-cuer` for CUE file generation.
 - **USB Media Playback:** Monitors removable USB drives and plays media files on the MPD server. What is playing goes on until the MPD database holds the files of the drive.
-- **Disc Kept Across Restarts:** At startup, a disc already playing is read from the MPD queue, never from the drive, which would interrupt it. Any other disc is read from the drive, as is the disc while MPD cannot be reached yet. Its id is kept with its drive in `$XDG_RUNTIME_DIR/mpd-discplayer/disc.json` for MPD before 0.24, which does not tell the CUE file it loaded.
+- **Disc Kept Across Restarts:** At startup, a disc already playing is read from the MPD queue, never from the drive, which would interrupt it. Any other disc is read from the drive. Its id is kept with its drive in `$XDG_RUNTIME_DIR/mpd-discplayer/disc.json` for MPD before 0.24, which does not tell the CUE file it loaded.
 - **Removal at Any Time:** A disc or a USB drive removed while it is being added, during the metadata lookup or the MPD database update, is dropped at once, and what was playing goes on.
 - **Web UI:** Shows what is playing and controls the discs, the USB drives and the streams from a browser.
 - **Webradios:** Saves webradios in a playlist of MPD, which other MPD clients can play too.
-- **Robust Reconnection Logic:** Automatically reconnects to the MPD server if the connection is lost.
+- **Robust Reconnection Logic:** Automatically reconnects to the MPD server if the connection is lost. MPD may also start after `mpd-discplayer`: the discs and USB drives plugged in meanwhile are handled once it answers.
 - **Flexible Configuration:** Supports configuration via YAML files or environment variables.
 - **Audio Notifications:** Plays sound notifications for device events (insertion, removal) and critical errors.
 

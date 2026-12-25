@@ -16,13 +16,12 @@ import (
 
 const defaultMpdFolder = "/var/lib/mpd/music"
 
-// setupFolders sets Cuer, Mounter and Webradios in the folders of MPD, in the
-// configured or default ones while MPD cannot be reached.
+// setupFolders sets Cuer, Mounter and Webradios in the folders of MPD. It fails
+// with mpdplayer.ErrMPD while MPD cannot be reached.
 func (p *Player) setupFolders() error {
 	folders, err := p.Client.GetFolders(p.folders)
 	if err != nil {
-		log.Printf("warning: %v", err)
-		folders = p.folders
+		return err
 	}
 	if folders.Music == "" {
 		folders.Music = defaultMpdFolder

@@ -3,8 +3,10 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
@@ -16,6 +18,8 @@ import (
 // queueSize is more events than a machine has devices: receive never waits for
 // the queue, not to miss a removal.
 const queueSize = 64
+
+const setupRetryInterval = time.Second
 
 // queuedEvent is a device event waiting for its turn. ctx ends when its device
 // is removed, meanwhile or while it is handled.
@@ -34,6 +38,12 @@ type Tuner struct {
 	handlers []Handler
 	store    state.Store
 	discFile state.DiscFile // "" without a runtime directory, a restart then reads the TOC again
+
+	// ready is closed once MPD has answered and the player works in its
+	// folders. The device events wait for it in their queue. An action of the
+	// web API reading Cuer, Mounter or Webradios of the player has to check
+	// isReady first: they are being set until then.
+	ready chan struct{}
 
 	// refreshMu makes the reads of MPD into the state go one at a time, so
 	// they are stored in the order they were read. Unlike the store lock, it
@@ -58,6 +68,9 @@ type Tuner struct {
 	webradiosMu sync.Mutex
 }
 
+// errNotReady is an action asked before MPD has answered for the first time.
+var errNotReady = fmt.Errorf("%w: no connection to MPD yet", mpdplayer.ErrMPD)
+
 // The API drives the Tuner. Each action is written out, so that none reaches
 // the Player without the Tuner seeing it.
 var _ api.Player = (*Tuner)(nil)
@@ -69,7 +82,7 @@ func NewTuner(ctx context.Context, cancel context.CancelFunc, player *Player) *T
 	if err != nil {
 		log.Printf("warning: the disc is not kept across restarts: %v", err)
 	}
-	t := &Tuner{ctx: ctx, cancel: cancel, player: player, discFile: discFile}
+	t := &Tuner{ctx: ctx, cancel: cancel, player: player, discFile: discFile, ready: make(chan struct{})}
 	t.newDiscHandler()
 	t.newUSBHandler()
 	return t
@@ -78,7 +91,6 @@ func NewTuner(ctx context.Context, cancel context.CancelFunc, player *Player) *T
 // Start runs the scheduler and the device detection.
 func (t *Tuner) Start() {
 	t.player.StartScheduler()
-	t.refreshWebradios()
 
 	t.wg.Add(1)
 	go func() {
@@ -113,7 +125,7 @@ func (t *Tuner) Close() {
 	t.wg.Wait()
 }
 
-// run handles the events one at a time, in their order.
+// run handles the events one at a time, in their order, once MPD has answered.
 func (t *Tuner) run(events <-chan detect.DeviceEvent) {
 	queue := make(chan queuedEvent, queueSize)
 	t.wg.Add(1)
@@ -122,6 +134,14 @@ func (t *Tuner) run(events <-chan detect.DeviceEvent) {
 		defer close(queue)
 		t.receive(events, queue)
 	}()
+
+	if !t.isReady() {
+		log.Println("Waiting for MPD to handle the devices...")
+	}
+	select {
+	case <-t.ctx.Done():
+	case <-t.ready:
+	}
 
 	for {
 		select {
@@ -219,6 +239,35 @@ func (t *Tuner) refreshMounts() {
 	t.store.SetMounts(mounts)
 }
 
+// isReady reports whether MPD has answered since the tuner started. It stays
+// so when the connection is lost afterwards.
+func (t *Tuner) isReady() bool {
+	select {
+	case <-t.ready:
+		return true
+	default:
+		return false
+	}
+}
+
+// setupFolders sets the folders of the player up, trying again until it works:
+// the watch being connected, nothing else would call it again. It reports
+// false when the tuner ends first.
+func (t *Tuner) setupFolders() bool {
+	for {
+		err := t.player.setupFolders()
+		if err == nil {
+			return true
+		}
+		log.Printf("warning: failed to set the folders of MPD up: %v", err)
+		select {
+		case <-t.ctx.Done():
+			return false
+		case <-time.After(setupRetryInterval):
+		}
+	}
+}
+
 // mpdWatch keeps the state in step with MPD.
 func (t *Tuner) mpdWatch() mpdplayer.Watch {
 	// The mounts first: they tell the songs played from a USB storage
@@ -227,9 +276,20 @@ func (t *Tuner) mpdWatch() mpdplayer.Watch {
 		t.refreshPlayback()
 	}
 	return mpdplayer.Watch{
-		// MPD may have kept mounts from a previous run, or changed them while
-		// it could not be reached
-		Connected:       refreshAll,
+		Connected: func() {
+			first := !t.isReady()
+			// Before the mounts: building the mounter clears the stale ones
+			if first && !t.setupFolders() {
+				return
+			}
+			// MPD may have kept mounts from a previous run, or changed them
+			// while it could not be reached
+			refreshAll()
+			if first {
+				close(t.ready)
+				t.refreshWebradios()
+			}
+		},
 		PlaybackChanged: t.refreshPlayback,
 		PlaybackStarting: func() bool {
 			pb := t.State().Playback
@@ -331,6 +391,9 @@ func (t *Tuner) cancelDiscPlay() {
 }
 
 func (t *Tuner) DiscCover(id string) (string, error) {
+	if !t.isReady() {
+		return "", errNotReady
+	}
 	return t.player.DiscCover(id)
 }
 
@@ -343,6 +406,10 @@ func (t *Tuner) SongCover(uri string) ([]byte, error) {
 // it, only a later action, the removal of the disc or the end of the tuner
 // does.
 func (t *Tuner) PlayDisc(drive string) error {
+	// It would be kept in the state without its metadata
+	if !t.isReady() {
+		return errNotReady
+	}
 	drive, err := audioDiscDrive(drive)
 	if err != nil {
 		return err

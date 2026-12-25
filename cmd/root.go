@@ -41,6 +41,9 @@ type Action struct {
 func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action Action) error {
 	switch action.Name {
 	case ActionDiscPlay:
+		if err := player.setupFolders(); err != nil {
+			return err
+		}
 		return player.PlayDisc(ctx, action.Device)
 	case ActionDiscStop:
 		return player.StopDisc()

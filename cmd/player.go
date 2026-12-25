@@ -80,7 +80,8 @@ type Player struct {
 	Notifier  *notifications.Notifier
 	scheduler *scheduler
 
-	// Set once by setupFolders
+	// Set once by setupFolders. The daemon calls it while the web API runs:
+	// the Tuner reads them only once it is ready.
 	Cuer      cueResolver // nil when the cuer config is invalid, discs then play without metadata
 	Mounter   deviceMounter
 	Webradios state.WebradioFile // "" while the playlist folder of MPD is unknown
@@ -90,6 +91,7 @@ type Player struct {
 	newMounter func(library string) (deviceMounter, error)
 }
 
+// NewPlayer reads the config, without calling MPD: it may not be started yet.
 func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) {
 	viper.SetDefault("MPDConnection.Type", "tcp")
 	viper.SetDefault("MPDConnection.Address", "127.0.0.1:6600")
@@ -149,7 +151,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	schedules := newSchedulerUris(mpdClient, notifier, viper.GetStringMapString("Schedule"))
 	scheduler := newScheduler(schedules)
 
-	p := &Player{
+	return &Player{
 		cancel:     cancel,
 		discSpeed:  viper.GetInt("DiscSpeed"),
 		Client:     mpdClient,
@@ -158,11 +160,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		folders:    configuredFolders(),
 		newCuer:    cuerBuilder(),
 		newMounter: newMounter,
-	}
-	if err := p.setupFolders(); err != nil {
-		return nil, err
-	}
-	return p, nil
+	}, nil
 }
 
 func (p *Player) Close() {

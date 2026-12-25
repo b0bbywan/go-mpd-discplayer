@@ -459,6 +459,7 @@ func TestDiscCoverErrors(t *testing.T) {
 	}{
 		{"no cover", "/discs/9c0bf40c/cover", &fakePlayer{coverErr: fs.ErrNotExist}, http.StatusNotFound, true},
 		{"cover file gone", "/discs/9c0bf40c/cover", &fakePlayer{coverPath: "/nonexistent/cover.jpg"}, http.StatusNotFound, true},
+		{"MPD awaited", "/discs/9c0bf40c/cover", &fakePlayer{coverErr: mpdplayer.ErrMPD}, http.StatusBadGateway, true},
 		{"cache unreadable", "/discs/9c0bf40c/cover", &fakePlayer{coverErr: fs.ErrPermission}, http.StatusInternalServerError, true},
 		// Only a disc id reaches the player
 		{"too short", "/discs/9c0bf40/cover", &fakePlayer{}, http.StatusNotFound, false},

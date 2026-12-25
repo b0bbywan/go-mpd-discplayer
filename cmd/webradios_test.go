@@ -150,6 +150,10 @@ func (fakeDirectory) Search(_ context.Context, q webradios.Query) ([]webradios.W
 	return []webradios.Webradio{{Name: q.Name}}, true, nil
 }
 
+func (fakeDirectory) FilterValues(_ context.Context, f webradios.Filter, q webradios.FilterQuery) ([]webradios.FilterValue, bool, error) {
+	return []webradios.FilterValue{{Value: string(f), Name: q.Name}}, true, nil
+}
+
 // reportedDirectory is told of the webradios played, and answers err.
 type reportedDirectory struct {
 	fakeDirectory
@@ -203,11 +207,22 @@ func TestReportPlay(t *testing.T) {
 func TestSearchWebradios(t *testing.T) {
 	tu := newTestTuner(&fakeClient{}, &fakeMounter{})
 	tu.player.Directories = map[string]webradios.Directory{"fake": fakeDirectory{}}
+	if got := tu.WebradioDirectories(); !reflect.DeepEqual(got, []string{"fake"}) {
+		t.Errorf("WebradioDirectories() = %q", got)
+	}
 	found, more, err := tu.SearchWebradios(t.Context(), "fake", webradios.Query{Name: "FIP"})
 	if err != nil || !more || len(found) != 1 || found[0].Name != "FIP" {
 		t.Errorf("SearchWebradios() = %+v, %v, %v", found, more, err)
 	}
 	if _, _, err := tu.SearchWebradios(t.Context(), "other", webradios.Query{}); !errors.Is(err, webradios.ErrUnknownDirectory) {
 		t.Errorf("SearchWebradios() of an unknown directory: error = %v, want ErrUnknownDirectory", err)
+	}
+
+	values, more, err := tu.WebradioFilterValues(t.Context(), "fake", webradios.FilterGenres, webradios.FilterQuery{Name: "jazz"})
+	if want := []webradios.FilterValue{{Value: "genres", Name: "jazz"}}; err != nil || !more || !reflect.DeepEqual(values, want) {
+		t.Errorf("WebradioFilterValues() = %+v, %v, %v, want %+v", values, more, err, want)
+	}
+	if _, _, err := tu.WebradioFilterValues(t.Context(), "other", webradios.FilterGenres, webradios.FilterQuery{}); !errors.Is(err, webradios.ErrUnknownDirectory) {
+		t.Errorf("WebradioFilterValues() of an unknown directory: error = %v, want ErrUnknownDirectory", err)
 	}
 }

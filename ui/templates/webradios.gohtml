@@ -3,16 +3,7 @@
 <ul>
   {{- range .Webradios}}
   <li class="medium">
-    <div class="thumb">
-      {{template "icon-source" "radio"}}
-      {{- if .Image}}
-      <img src="{{.Image}}" alt="" referrerpolicy="no-referrer">
-      {{- end}}
-    </div>
-    <div class="about">
-      <p class="title" title="{{.Name}}">{{.Name}}</p>
-      <p class="hint" title="{{.URL}}">{{or .Details .URL}}</p>
-    </div>
+    {{template "webradio-about" .}}
     {{- template "playing" .Playing}}
     {{- if not .Playing}}
     <button type="button" class="button primary" aria-label="Play {{.Name}}" title="Play" hx-post="player/webradios/{{.ID}}/play" hx-swap="none">{{template "icon-play"}}</button>
@@ -22,4 +13,17 @@
   {{- end}}
 </ul>
 {{- end}}
+{{- end}}
+
+{{define "webradio-about"}}
+<div class="thumb">
+  {{template "icon-source" "radio"}}
+  {{- if .Image}}
+  <img src="{{.Image}}" alt="" loading="lazy" referrerpolicy="no-referrer">
+  {{- end}}
+</div>
+<div class="about">
+  <p class="title" title="{{.Name}}">{{.Name}}</p>
+  <p class="hint" title="{{.URL}}">{{or .Details .URL}}</p>
+</div>
 {{- end}}

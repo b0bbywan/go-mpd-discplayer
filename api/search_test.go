@@ -41,7 +41,7 @@ func TestParseSearch(t *testing.T) {
 		{query: "name=%zz"},
 	}
 	for _, tt := range tests {
-		got, err := parseSearch(tt.query)
+		got, err := ParseSearch(tt.query)
 		if !tt.ok {
 			if !errors.Is(err, errInvalidSearch) {
 				t.Errorf("%q: error = %v, want errInvalidSearch", tt.query, err)
@@ -49,7 +49,7 @@ func TestParseSearch(t *testing.T) {
 			continue
 		}
 		if err != nil || got != tt.want {
-			t.Errorf("%q: parseSearch() = %+v, %v, want %+v", tt.query, got, err, tt.want)
+			t.Errorf("%q: ParseSearch() = %+v, %v, want %+v", tt.query, got, err, tt.want)
 		}
 	}
 }
@@ -70,7 +70,7 @@ func TestSearchRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := 4
-	if want := (searchResponse{[]webradioResponse{newWebradioResponse(fip)}, 1, 3, &next}); !reflect.DeepEqual(got, want) {
+	if want := (searchResponse{[]webradioResponse{newWebradioResponse(fip)}, pageResponse{1, 3, &next}}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("body = %s", rec.Body.String())
 	}
 
@@ -93,6 +93,53 @@ func TestSearchRouteLastPage(t *testing.T) {
 	rec := serve(t, &fakePlayer{}, http.MethodGet, "/webradios/radiobrowser", nil)
 	if want := `{"webradios":[],"limit":20,"offset":0,"next_offset":null}` + "\n"; rec.Body.String() != want {
 		t.Errorf("body = %s, want %s", rec.Body.String(), want)
+	}
+}
+
+func TestFilterValuesRoute(t *testing.T) {
+	jazz := []webradios.FilterValue{{Value: "jazz", Name: "jazz", Webradios: 1200}}
+	for _, tt := range []struct {
+		path   string
+		values []webradios.FilterValue
+		more   bool
+		call   string
+		want   string
+	}{
+		{
+			"genres?name=jaz&limit=1&offset=2", jazz, true, "genres {Name:jaz Limit:1 Offset:2}",
+			`{"values":[{"value":"jazz","name":"jazz","webradios":1200}],"limit":1,"offset":2,"next_offset":3}`,
+		},
+		{"languages", nil, false, "languages {Name: Limit:20 Offset:0}", `{"values":[],"limit":20,"offset":0,"next_offset":null}`},
+		{"countries", nil, false, "countries {Name: Limit:300 Offset:0}", `{"values":[],"limit":300,"offset":0,"next_offset":null}`},
+	} {
+		player := &fakePlayer{values: tt.values, more: tt.more}
+		rec := serve(t, player, http.MethodGet, "/webradios/radiobrowser/"+tt.path, nil)
+		if rec.Code != http.StatusOK || rec.Body.String() != tt.want+"\n" {
+			t.Errorf("%s: %d %s, want %s", tt.path, rec.Code, rec.Body.String(), tt.want)
+		}
+		if want := []string{"webradio_filter_values radiobrowser " + tt.call}; !reflect.DeepEqual(player.calls, want) {
+			t.Errorf("%s: calls = %q, want %q", tt.path, player.calls, want)
+		}
+	}
+}
+
+func TestFilterValuesRouteErrors(t *testing.T) {
+	for _, tt := range []struct {
+		path string
+		err  error
+		want int
+	}{
+		{"genres", fmt.Errorf("x: %w", webradios.ErrUnavailable), http.StatusBadGateway},
+		{"codecs", fmt.Errorf("x: %w", webradios.ErrUnknownFilter), http.StatusNotFound},
+		{"genres?limit=101", nil, http.StatusBadRequest},
+		{"genres?genre=jazz", nil, http.StatusBadRequest},
+		{"countries?name=france", nil, http.StatusBadRequest},
+	} {
+		player := &fakePlayer{err: tt.err}
+		rec := serve(t, player, http.MethodGet, "/webradios/radiobrowser/"+tt.path, nil)
+		if rec.Code != tt.want {
+			t.Errorf("%s, %v: status = %d, want %d", tt.path, tt.err, rec.Code, tt.want)
+		}
 	}
 }
 

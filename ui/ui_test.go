@@ -16,9 +16,27 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
-type fakePlayer struct{ state.Store }
+type fakePlayer struct {
+	state.Store
+	directories []string
+	// found, values, more and err are what the search returns
+	found  []webradios.Webradio
+	values []webradios.FilterValue
+	more   bool
+	err    error
+}
 
 func (p *fakePlayer) State() state.State { return p.Load() }
+
+func (p *fakePlayer) WebradioDirectories() []string { return p.directories }
+
+func (p *fakePlayer) SearchWebradios(context.Context, string, webradios.Query) ([]webradios.Webradio, bool, error) {
+	return p.found, p.more, p.err
+}
+
+func (p *fakePlayer) WebradioFilterValues(context.Context, string, webradios.Filter, webradios.FilterQuery) ([]webradios.FilterValue, bool, error) {
+	return p.values, p.more, p.err
+}
 
 func newTestHandler(player Player) http.Handler {
 	mux := http.NewServeMux()

@@ -173,7 +173,7 @@ The `mount` commands only see USB storages mounted by MPD, with `MountConfig: mp
 The options `--play`, `--stop` and `--eject` of previous versions still work but are deprecated: use `disc play`, `disc clear` and `disc eject` instead.
 
 ### Web UI
-When the web API is enabled (see [Web API Options](#web-api-options)), the daemon serves a page at its root, http://127.0.0.1:8019/ by default. It shows the current song with its cover, full screen on a click, the disc and the USB storages mounted in MPD, kept up to date as they change, and plays, pauses, skips, stops and ejects them. It also plays the URL of a stream, and lists, plays, saves, edits and removes the [webradios](#webradios). With the `symlink` mount method, the USB drives are not listed.
+When the web API is enabled (see [Web API Options](#web-api-options)), the daemon serves a page at its root, http://127.0.0.1:8019/ by default. It shows the current song with its cover, full screen on a click, the disc and the USB storages mounted in MPD, kept up to date as they change, and plays, pauses, skips, stops and ejects them. It also plays the URL of a stream, and lists, plays, saves, edits and removes the [webradios](#webradios). It searches others in [Radio Browser](https://www.radio-browser.info/), by name, country, language and genre, to play them, or save them with their star. The countries are in the language of the browser. With the `symlink` mount method, the USB drives are not listed.
 
 Behind a reverse proxy, serve it from the Unix socket. When it is under a path, the proxy has to remove that path from the requests and to send it in `X-Forwarded-Prefix`, which is ignored on the TCP port. `GET /events`, a stream the page stays connected to, must not be buffered.
 
@@ -215,6 +215,7 @@ When enabled (see [Web API Options](#web-api-options)), the daemon exposes the s
 | `DELETE /player/webradios/{id}` | Remove the webradio `id`. Answers `204 No Content` |
 | `POST /player/webradios/{id}/play` | Play the webradio `id` alone |
 | `GET /webradios/radiobrowser` | Search the webradios of [Radio Browser](https://www.radio-browser.info/), as JSON (see below) |
+| `GET /webradios/radiobrowser/{filter}` | The values to search with, `filter` being `countries`, `languages` or `genres`, as JSON (see below) |
 | `POST /player/play`, `/pause`, `/next`, `/previous`, `/stop` | Same as `play`, `pause`, `next`, `previous` and `stop`. Each keeps a disc or a USB storage still being loaded from starting |
 | `GET /player/status` | Playback state, disc in the drive and USB storages mounted in MPD, as JSON (see below) |
 | `GET /player/cover` | Cover of the current song, read from MPD, for a song of a USB storage or of the MPD library. Use the URL given in the status |
@@ -278,6 +279,20 @@ Without the playlist folder, the `/player/webradios` routes answer `404`.
 - `limit`: size of a page, `20` by default, up to `100`. Ask the next page with `next_offset` as the `offset`; it is `null` on the last one. A page may hold less than `limit`: a webradio without a name or an `http` or `https` URL is left out.
 - A webradio found can be given as is to `POST /player/webradios` to save it, and to `POST /player/stream/play` to play it. Its `id` is the one it is saved with: found in `GET /player/webradios`, it is saved already.
 - An invalid or unknown parameter answers `400`, `502` tells that Radio Browser cannot be reached, `404` that it is disabled (see [Webradio Options](#webradio-options)).
+
+`GET /webradios/radiobrowser/genres?name=jazz&limit=1` answers with a page of the genres, the ones of the most webradios first:
+
+```json
+{
+  "values": [{"value": "jazz", "name": "jazz", "webradios": 1200}],
+  "limit": 1,
+  "offset": 0,
+  "next_offset": 1
+}
+```
+
+- `value` is what the search takes: as `countrycode` for the `countries`, `language` for the `languages`, `genre` for the `genres`. `name` is in English.
+- `name`, `limit` and `offset` are the ones of the search. The countries take none: they are listed whole.
 
 As Radio Browser asks, the daemon tells it when a webradio with a `radiobrowser_uuid` is played from the web API or the web UI, saved or not: it ranks them by their plays. The playback does not wait for it.
 
@@ -519,7 +534,7 @@ The web API and the web UI are disabled by default. Under the `API` key:
 
 #### Webradio Options
 Under the `Webradios` key:
-- **RadioBrowser.Enabled**: `true` *(default)*. Set to `false` to disable the search of the web API in [Radio Browser](https://www.radio-browser.info/), and to stop telling it the webradios played. The daemon only calls it for these two, so never while the web API is disabled.
+- **RadioBrowser.Enabled**: `true` *(default)*. Set to `false` to disable the search of the web API and the web UI in [Radio Browser](https://www.radio-browser.info/), and to stop telling it the webradios played. The daemon only calls it for these two, so never while the web API is disabled.
 
 ### Environment Variables
 

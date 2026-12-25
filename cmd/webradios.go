@@ -4,17 +4,41 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
+	"slices"
 
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
+// WebradioDirectories are the names of the directories to search, sorted.
+func (t *Tuner) WebradioDirectories() []string {
+	return slices.Sorted(maps.Keys(t.player.Directories))
+}
+
 // SearchWebradios searches the webradios of directory.
 func (t *Tuner) SearchWebradios(ctx context.Context, directory string, q webradios.Query) (found []webradios.Webradio, more bool, err error) {
-	d, ok := t.player.Directories[directory]
-	if !ok {
-		return nil, false, fmt.Errorf("%s: %w", directory, webradios.ErrUnknownDirectory)
+	d, err := t.webradioDirectory(directory)
+	if err != nil {
+		return nil, false, err
 	}
 	return d.Search(ctx, q)
+}
+
+// WebradioFilterValues lists the values of a filter of directory.
+func (t *Tuner) WebradioFilterValues(ctx context.Context, directory string, f webradios.Filter, q webradios.FilterQuery) (values []webradios.FilterValue, more bool, err error) {
+	d, err := t.webradioDirectory(directory)
+	if err != nil {
+		return nil, false, err
+	}
+	return d.FilterValues(ctx, f, q)
+}
+
+func (t *Tuner) webradioDirectory(name string) (webradios.Directory, error) {
+	d, ok := t.player.Directories[name]
+	if !ok {
+		return nil, fmt.Errorf("%s: %w", name, webradios.ErrUnknownDirectory)
+	}
+	return d, nil
 }
 
 // The webradios of the API. Each change reads the playlist again: another

@@ -53,7 +53,7 @@ MountConfig: "mpd"
 
 # Audio backend for notifications
 # "pulse": PulseAudio (default)
-# "alsa": ALSA direct
+# "alsa": PulseAudio first, ALSA when no server is reachable
 # "none": disable sound notifications
 #AudioBackend: "pulse"
 

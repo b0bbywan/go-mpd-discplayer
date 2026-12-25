@@ -11,7 +11,7 @@ import (
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
-	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 const defaultMpdFolder = "/var/lib/mpd/music"
@@ -90,9 +90,9 @@ func mounterBuilder(client *mpdplayer.ReconnectingMPDClient) (func(library strin
 
 // webradioFile is the webradio playlist of the MPD playlist folder dir, ""
 // when dir is unknown.
-func webradioFile(dir string) state.WebradioFile {
+func webradioFile(dir string) webradios.File {
 	if dir == "" {
 		return ""
 	}
-	return state.NewWebradioFile(dir)
+	return webradios.NewFile(dir)
 }

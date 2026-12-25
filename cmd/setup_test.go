@@ -20,7 +20,7 @@ import (
 
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
-	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 // Over TCP, MPD answers without telling its folders.
@@ -59,7 +59,7 @@ func newUnreadyTuner(t *testing.T, client *fakeClient, cuer cueResolver) *Tuner 
 
 func TestTunerSetsUpOnFirstConnection(t *testing.T) {
 	playlists := t.TempDir()
-	if err := state.NewWebradioFile(playlists).Write([]state.Webradio{radioA}); err != nil {
+	if err := webradios.NewFile(playlists).Write([]webradios.Webradio{radioA}); err != nil {
 		t.Fatal(err)
 	}
 	client := &fakeClient{folders: mpdplayer.Folders{Music: "/music", Playlists: playlists}}
@@ -294,7 +294,7 @@ func TestNewPlayerBeforeMPD(t *testing.T) {
 			if got, want := p.Cuer.CuePath(id), filepath.Join(tt.wantCache, id, "playlist.cue"); got != want {
 				t.Errorf("sheet = %s, want %s", got, want)
 			}
-			if got, want := p.Webradios, state.NewWebradioFile("/playlists"); got != want {
+			if got, want := p.Webradios, webradios.NewFile("/playlists"); got != want {
 				t.Errorf("webradios = %q, want %q", got, want)
 			}
 		})

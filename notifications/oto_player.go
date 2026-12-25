@@ -27,6 +27,9 @@ func NewOtoPlayer(sc *SoundCache) (*OtoPlayer, error) {
 
 	// Attendre que le contexte soit prêt
 	<-readyChan
+	if err := otoCtx.Err(); err != nil {
+		return nil, fmt.Errorf("failed to initialize oto: %w", err)
+	}
 
 	return &OtoPlayer{
 		sc:     sc,

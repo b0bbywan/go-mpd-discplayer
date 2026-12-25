@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 // DiscStatus tells whether the disc metadata is known yet.
@@ -45,7 +46,7 @@ type State struct {
 	Playback *mpdplayer.Playback // nil while MPD cannot be reached
 	// Webradios are the ones of the webradio playlist, nil when its folder is
 	// unknown.
-	Webradios []Webradio
+	Webradios []webradios.Webradio
 }
 
 // Store holds the current State and tells its subscribers of each change.
@@ -81,7 +82,7 @@ func (s *Store) SetPlayback(pb *mpdplayer.Playback) {
 }
 
 // SetWebradios replaces the webradios.
-func (s *Store) SetWebradios(list []Webradio) {
+func (s *Store) SetWebradios(list []webradios.Webradio) {
 	s.update(WebradiosChanged, func(st *State) { st.Webradios = list })
 }
 

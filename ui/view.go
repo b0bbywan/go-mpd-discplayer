@@ -11,6 +11,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 // playerView is the song MPD is on, and what can be done with it.
@@ -141,8 +142,8 @@ func newProgressView(pb mpdplayer.Playback, now time.Time) *progressView {
 
 // webradioName is the name of the webradio of the stream url, "" for another
 // stream. The name the stream sends may differ.
-func webradioName(webradios []state.Webradio, url string) string {
-	for _, w := range webradios {
+func webradioName(list []webradios.Webradio, url string) string {
+	for _, w := range list {
 		if w.URL == url {
 			return w.Name
 		}

@@ -6,7 +6,8 @@ import (
 	"log"
 	"mime"
 	"net/http"
-	"net/url"
+
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 const maxRequestBodySize = 1 << 20 // 1 MB
@@ -64,16 +65,10 @@ func writeJSON(w http.ResponseWriter, v any) {
 	}
 }
 
-// isWebURL tells whether s is an http or https URL.
-func isWebURL(s string) bool {
-	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
-}
-
 // validateStream accepts http and https URLs only: the route is meant for
 // webradios, not for files on the player.
 func validateStream(req *streamRequest) error {
-	if !isWebURL(req.URL) {
+	if !webradios.IsWebURL(req.URL) {
 		return errors.New("url must be an http or https URL")
 	}
 	return nil

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 // Player is the disc player driven by the API.
@@ -30,11 +31,11 @@ type Player interface {
 
 	PlayURL(url string) error // play a stream
 
-	AddWebradio(w state.Webradio) (state.Webradio, error)                                                // save a webradio, wrapping state.ErrWebradioExists for its URL saved already
-	UpdateWebradio(id string, w state.Webradio) (state.Webradio, error)                                  // replace the webradio id with w
-	PatchWebradio(id string, apply func(state.Webradio) (state.Webradio, error)) (state.Webradio, error) // change the webradio id as apply does
-	RemoveWebradio(id string) error                                                                      // remove the webradio id
-	PlayWebradio(id string) error                                                                        // play the webradio id
+	AddWebradio(w webradios.Webradio) (webradios.Webradio, error)                                                    // save a webradio, wrapping webradios.ErrExists for its URL saved already
+	UpdateWebradio(id string, w webradios.Webradio) (webradios.Webradio, error)                                      // replace the webradio id with w
+	PatchWebradio(id string, apply func(webradios.Webradio) (webradios.Webradio, error)) (webradios.Webradio, error) // change the webradio id as apply does
+	RemoveWebradio(id string) error                                                                                  // remove the webradio id
+	PlayWebradio(id string) error                                                                                    // play the webradio id
 
 	Play() error     // resume playback, or start the queue again after a stop
 	Pause() error    // pause playback, whatever is playing

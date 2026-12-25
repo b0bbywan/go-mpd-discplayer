@@ -19,6 +19,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 type fakePlayer struct {
@@ -48,20 +49,20 @@ func (f *fakePlayer) State() state.State {
 	return f.state
 }
 
-func (f *fakePlayer) AddWebradio(w state.Webradio) (state.Webradio, error) {
+func (f *fakePlayer) AddWebradio(w webradios.Webradio) (webradios.Webradio, error) {
 	f.calls = append(f.calls, "add_webradio "+w.Name+" "+w.URL)
 	return w, f.err
 }
 
-func (f *fakePlayer) UpdateWebradio(id string, w state.Webradio) (state.Webradio, error) {
+func (f *fakePlayer) UpdateWebradio(id string, w webradios.Webradio) (webradios.Webradio, error) {
 	f.calls = append(f.calls, "update_webradio "+id+" "+w.Name+" "+w.URL)
 	return w, f.err
 }
 
 // PatchWebradio applies apply to a webradio named FIP.
-func (f *fakePlayer) PatchWebradio(id string, apply func(state.Webradio) (state.Webradio, error)) (state.Webradio, error) {
+func (f *fakePlayer) PatchWebradio(id string, apply func(webradios.Webradio) (webradios.Webradio, error)) (webradios.Webradio, error) {
 	f.calls = append(f.calls, "patch_webradio "+id)
-	w, err := apply(state.Webradio{URL: "https://radio.example/fip", Name: "FIP"})
+	w, err := apply(webradios.Webradio{URL: "https://radio.example/fip", Name: "FIP"})
 	if err != nil {
 		return w, err
 	}
@@ -481,7 +482,7 @@ func TestDiscCoverErrors(t *testing.T) {
 
 func TestPlaybackCoverURL(t *testing.T) {
 	disc := &state.Disc{ID: "9c0bf40c", CoverModTime: time.Unix(1, 0)}
-	webradios := []state.Webradio{
+	list := []webradios.Webradio{
 		{URL: "https://radio.example/live", Image: "https://radio.example/logo.png"},
 		{URL: "https://other.example/live", Image: "logo.webp"},
 	}
@@ -506,7 +507,7 @@ func TestPlaybackCoverURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ""
-			if url := PlaybackCoverURL(state.State{Playback: &tt.pb, Disc: tt.disc, Webradios: webradios}); url != nil {
+			if url := PlaybackCoverURL(state.State{Playback: &tt.pb, Disc: tt.disc, Webradios: list}); url != nil {
 				got = *url
 			}
 			if got != tt.want {

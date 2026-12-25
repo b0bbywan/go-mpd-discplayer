@@ -21,7 +21,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
-	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 const (
@@ -85,7 +85,7 @@ type Player struct {
 	Notifier  *notifications.Notifier
 	Mounter   deviceMounter
 	scheduler *scheduler
-	Webradios state.WebradioFile // "" while the playlist folder of MPD is unknown
+	Webradios webradios.File // "" while the playlist folder of MPD is unknown
 }
 
 func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) {
@@ -181,11 +181,11 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 
 // webradioFile is the webradio playlist of the MPD playlist folder dir, ""
 // when dir is unknown.
-func webradioFile(dir string) state.WebradioFile {
+func webradioFile(dir string) webradios.File {
 	if dir == "" {
 		return ""
 	}
-	return state.NewWebradioFile(dir)
+	return webradios.NewFile(dir)
 }
 
 func (p *Player) Close() {
@@ -275,7 +275,7 @@ func (p *Player) PlayURL(url string) error {
 // PlayWebradio replaces the queue with the webradio at pos in the webradio
 // playlist, and starts playback.
 func (p *Player) PlayWebradio(pos int) error {
-	if err := p.Client.StartPlaylistEntry(state.WebradioPlaylist, pos); err != nil {
+	if err := p.Client.StartPlaylistEntry(webradios.Playlist, pos); err != nil {
 		return fmt.Errorf("error playing the webradio %d: %w", pos+1, err)
 	}
 	return nil

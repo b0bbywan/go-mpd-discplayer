@@ -13,21 +13,16 @@ import (
 	"github.com/jochenvg/go-udev"
 	"github.com/spf13/viper"
 
-	"github.com/b0bbywan/go-disc-cuer/config"
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-disc-cuer/types"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
-	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
 
-const (
-	AppName          = "mpd-discplayer"
-	defaultMpdFolder = "/var/lib/mpd/music"
-)
+const AppName = "mpd-discplayer"
 
 var AppVersion = "dev"
 
@@ -52,6 +47,7 @@ type playerClient interface {
 	Watch(ctx context.Context, w mpdplayer.Watch)
 	QueuedDisc() (mpdplayer.QueuedDisc, error)
 	SongCover(uri string) ([]byte, error)
+	GetFolders(configured mpdplayer.Folders) (mpdplayer.Folders, error)
 	Unmount(label string) error
 	UpdateDB(uri string) error
 	Disconnect()
@@ -81,11 +77,17 @@ type Player struct {
 	cancel    context.CancelFunc
 	discSpeed int
 	Client    playerClient
-	Cuer      cueResolver // nil when the cuer config is invalid, discs then play without metadata
 	Notifier  *notifications.Notifier
-	Mounter   deviceMounter
 	scheduler *scheduler
+
+	// Set once by setupFolders
+	Cuer      cueResolver // nil when the cuer config is invalid, discs then play without metadata
+	Mounter   deviceMounter
 	Webradios state.WebradioFile // "" while the playlist folder of MPD is unknown
+
+	folders    mpdplayer.Folders // the configured ones, "" for one MPD has to tell
+	newCuer    func(library string) cueResolver
+	newMounter func(library string) (deviceMounter, error)
 }
 
 func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) {
@@ -132,29 +134,9 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		return nil, fmt.Errorf("error validating MPD connection: %w", err)
 	}
 	mpdClient := mpdplayer.NewReconnectingMPDClient(ctx, mpdConnection)
-	if err = setMpdFolders(mpdClient); err != nil {
-		log.Printf("warning: %v", err)
-	}
-
-	cuerCacheLocation := filepath.Join(
-		viper.GetString("MPDLibraryFolder"),
-		viper.GetString("MPDCueSubfolder"),
-	)
-	var cuer cueResolver
-	if cuerConfig, err := config.NewConfig(AppName, AppVersion, cuerCacheLocation); err != nil {
-		log.Printf("Failed to create Cuer Config: %v", err)
-	} else {
-		cuer = cueCache{Generator: cue.New(cuerConfig), location: cuerConfig.GetCacheLocation()}
-	}
-
-	mountConfig := mounts.NewMountConfig(
-		viper.GetString("MPDLibraryFolder"),
-		viper.GetString("MPDUSBSubfolder"),
-		viper.GetString("MountConfig"),
-	)
-	mounter, err := mounts.NewMountManager(mountConfig, mpdClient)
+	newMounter, err := mounterBuilder(mpdClient)
 	if err != nil {
-		return nil, fmt.Errorf("USB Playback disabled: Failed to create mount manager: %w", err)
+		return nil, err
 	}
 
 	notificationConfig := notifications.NewNotificationConfig(
@@ -167,25 +149,20 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	schedules := newSchedulerUris(mpdClient, notifier, viper.GetStringMapString("Schedule"))
 	scheduler := newScheduler(schedules)
 
-	return &Player{
-		cancel:    cancel,
-		discSpeed: viper.GetInt("DiscSpeed"),
-		Client:    mpdClient,
-		Cuer:      cuer,
-		Notifier:  notifier,
-		Mounter:   mounter,
-		scheduler: scheduler,
-		Webradios: webradioFile(viper.GetString("MPDPlaylistFolder")),
-	}, nil
-}
-
-// webradioFile is the webradio playlist of the MPD playlist folder dir, ""
-// when dir is unknown.
-func webradioFile(dir string) state.WebradioFile {
-	if dir == "" {
-		return ""
+	p := &Player{
+		cancel:     cancel,
+		discSpeed:  viper.GetInt("DiscSpeed"),
+		Client:     mpdClient,
+		Notifier:   notifier,
+		scheduler:  scheduler,
+		folders:    configuredFolders(),
+		newCuer:    cuerBuilder(),
+		newMounter: newMounter,
 	}
-	return state.NewWebradioFile(dir)
+	if err := p.setupFolders(); err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 func (p *Player) Close() {
@@ -494,32 +471,4 @@ func (p *Player) NotifyEvent(name string) {
 	if p.Notifier != nil {
 		p.Notifier.PlayEvent(name)
 	}
-}
-
-// setMpdFolders sets the folders of MPD left to their defaults to the ones MPD
-// tells.
-func setMpdFolders(mpdClient *mpdplayer.ReconnectingMPDClient) error {
-	folders, err := mpdClient.GetFolders(configuredFolders())
-	if err != nil {
-		return fmt.Errorf("couldn't get the folders of MPD: %w", err)
-	}
-	viper.Set("MPDPlaylistFolder", folders.Playlists)
-	if folders.Music == "" {
-		return fmt.Errorf("music directory of MPD unknown, using %s", defaultMpdFolder)
-	}
-	viper.Set("MPDLibraryFolder", folders.Music)
-	return nil
-}
-
-// configuredFolders are the folders of the config, "" for one left to its
-// default, that MPD has to tell.
-func configuredFolders() mpdplayer.Folders {
-	folders := mpdplayer.Folders{
-		Music:     viper.GetString("MPDLibraryFolder"),
-		Playlists: viper.GetString("MPDPlaylistFolder"),
-	}
-	if folders.Music == defaultMpdFolder {
-		folders.Music = ""
-	}
-	return folders
 }

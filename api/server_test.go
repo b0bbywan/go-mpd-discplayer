@@ -32,9 +32,16 @@ type fakePlayer struct {
 	// songCover and songCoverErr are what SongCover returns
 	songCover    []byte
 	songCoverErr error
-	// found and more are what SearchWebradios returns
-	found []webradios.Webradio
-	more  bool
+	// found and more are what SearchWebradios returns, values and more what
+	// WebradioFilterValues does
+	found  []webradios.Webradio
+	values []webradios.FilterValue
+	more   bool
+}
+
+func (f *fakePlayer) WebradioFilterValues(_ context.Context, directory string, filter webradios.Filter, q webradios.FilterQuery) ([]webradios.FilterValue, bool, error) {
+	f.calls = append(f.calls, fmt.Sprintf("webradio_filter_values %s %s %+v", directory, filter, q))
+	return f.values, f.more, f.err
 }
 
 func (f *fakePlayer) SearchWebradios(_ context.Context, directory string, q webradios.Query) ([]webradios.Webradio, bool, error) {

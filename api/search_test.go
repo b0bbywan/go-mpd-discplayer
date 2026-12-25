@@ -96,6 +96,53 @@ func TestSearchRouteLastPage(t *testing.T) {
 	}
 }
 
+func TestFilterValuesRoute(t *testing.T) {
+	jazz := []webradios.FilterValue{{Value: "jazz", Name: "jazz", Webradios: 1200}}
+	for _, tt := range []struct {
+		path   string
+		values []webradios.FilterValue
+		more   bool
+		call   string
+		want   string
+	}{
+		{
+			"genres?name=jaz&limit=1&offset=2", jazz, true, "genres {Name:jaz Limit:1 Offset:2}",
+			`{"values":[{"value":"jazz","name":"jazz","webradios":1200}],"limit":1,"offset":2,"next_offset":3}`,
+		},
+		{"languages", nil, false, "languages {Name: Limit:20 Offset:0}", `{"values":[],"limit":20,"offset":0,"next_offset":null}`},
+		{"countries", nil, false, "countries {Name: Limit:300 Offset:0}", `{"values":[],"limit":300,"offset":0,"next_offset":null}`},
+	} {
+		player := &fakePlayer{values: tt.values, more: tt.more}
+		rec := serve(t, player, http.MethodGet, "/webradios/radiobrowser/"+tt.path, nil)
+		if rec.Code != http.StatusOK || rec.Body.String() != tt.want+"\n" {
+			t.Errorf("%s: %d %s, want %s", tt.path, rec.Code, rec.Body.String(), tt.want)
+		}
+		if want := []string{"webradio_filter_values radiobrowser " + tt.call}; !reflect.DeepEqual(player.calls, want) {
+			t.Errorf("%s: calls = %q, want %q", tt.path, player.calls, want)
+		}
+	}
+}
+
+func TestFilterValuesRouteErrors(t *testing.T) {
+	for _, tt := range []struct {
+		path string
+		err  error
+		want int
+	}{
+		{"genres", fmt.Errorf("x: %w", webradios.ErrUnavailable), http.StatusBadGateway},
+		{"codecs", fmt.Errorf("x: %w", webradios.ErrUnknownFilter), http.StatusNotFound},
+		{"genres?limit=101", nil, http.StatusBadRequest},
+		{"genres?genre=jazz", nil, http.StatusBadRequest},
+		{"countries?name=france", nil, http.StatusBadRequest},
+	} {
+		player := &fakePlayer{err: tt.err}
+		rec := serve(t, player, http.MethodGet, "/webradios/radiobrowser/"+tt.path, nil)
+		if rec.Code != tt.want {
+			t.Errorf("%s, %v: status = %d, want %d", tt.path, tt.err, rec.Code, tt.want)
+		}
+	}
+}
+
 func TestSearchRouteErrors(t *testing.T) {
 	for _, tt := range []struct {
 		query string

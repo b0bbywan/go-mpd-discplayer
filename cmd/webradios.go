@@ -17,6 +17,15 @@ func (t *Tuner) SearchWebradios(ctx context.Context, directory string, q webradi
 	return d.Search(ctx, q)
 }
 
+// WebradioFilterValues lists the values of a filter of directory.
+func (t *Tuner) WebradioFilterValues(ctx context.Context, directory string, f webradios.Filter, q webradios.FilterQuery) (values []webradios.FilterValue, more bool, err error) {
+	d, err := t.webradioDirectory(directory)
+	if err != nil {
+		return nil, false, err
+	}
+	return d.FilterValues(ctx, f, q)
+}
+
 func (t *Tuner) webradioDirectory(name string) (webradios.Directory, error) {
 	d, ok := t.player.Directories[name]
 	if !ok {

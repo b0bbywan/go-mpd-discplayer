@@ -338,24 +338,42 @@ func (rc *ReconnectingMPDClient) ClearStaleMounts(present []string) error {
 	})
 }
 
-// Folders are the folders MPD reads, "" for one it does not tell.
+// Folders are the folders MPD reads, "" for an unknown one.
 type Folders struct {
 	Music     string
 	Playlists string
 }
 
-// GetFolders asks MPD for its folders, which it tells a client on its Unix
-// socket only.
-func (rc *ReconnectingMPDClient) GetFolders() (Folders, error) {
+// GetFolders completes the configured folders with the ones MPD tells. It
+// fails while MPD cannot be reached, not when MPD refuses to tell them: it
+// does to a client on its Unix socket only.
+func (rc *ReconnectingMPDClient) GetFolders(configured Folders) (Folders, error) {
+	folders := configured
+	if folders.Music != "" && folders.Playlists != "" {
+		return folders, nil
+	}
 	var config mpd.Attrs
-	var err error
-	if err = rc.execute(func(client *mpd.Client) error {
+	err := rc.execute(func(client *mpd.Client) error {
+		var err error
 		config, err = client.Command("config").Attrs()
 		return err
-	}); err != nil {
+	})
+	if isRefused(err) {
+		log.Printf("warning: MPD does not tell its folders: %v", err)
+		return folders, nil
+	}
+	if err != nil {
 		return Folders{}, fmt.Errorf("failed to get MPD config from server: %w", err)
 	}
-	return Folders{Music: config["music_directory"], Playlists: config["playlist_directory"]}, nil
+	if dir := config["playlist_directory"]; folders.Playlists == "" && dir != "" {
+		folders.Playlists = dir
+		log.Printf("Overriding MPDPlaylistFolder with playlist directory from MPD: %s", dir)
+	}
+	if dir := config["music_directory"]; folders.Music == "" && dir != "" {
+		folders.Music = dir
+		log.Printf("Overriding MPDLibraryFolder with music directory from MPD: %s", dir)
+	}
+	return folders, nil
 }
 
 // loadDisc loads the CUE sheet from the first of cueURIs that works, falling

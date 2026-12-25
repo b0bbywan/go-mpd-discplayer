@@ -20,6 +20,9 @@ func TestExecuteMarksMPDErrors(t *testing.T) {
 	if !errors.Is(err, ErrMPD) {
 		t.Errorf("command failed by MPD: error = %v, want ErrMPD", err)
 	}
+	if !isRefused(err) {
+		t.Errorf("isRefused(%v) = false for a command failed by MPD", err)
+	}
 
 	// An error of ours, reading the drive for instance, is not MPD's
 	err = client.execute(func(*mpd.Client) error { return errors.New("no drive") })
@@ -77,8 +80,8 @@ func TestExecuteMarksUnreachableMPD(t *testing.T) {
 	client := NewReconnectingMPDClient(context.Background(), conn)
 	t.Cleanup(client.Disconnect)
 
-	if err := client.Stop(); !errors.Is(err, ErrMPD) {
-		t.Errorf("MPD unreachable: error = %v, want ErrMPD", err)
+	if err := client.Stop(); !errors.Is(err, ErrMPD) || isRefused(err) {
+		t.Errorf("MPD unreachable: error = %v, want ErrMPD, not refused", err)
 	}
 }
 

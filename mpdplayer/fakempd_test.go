@@ -49,6 +49,10 @@ type fakeMPD struct {
 	// noStorage makes MPD run without storage, as a proxy database setup
 	// without music_directory does
 	noStorage bool
+	// refuseConfig makes config fail, as MPD does over TCP
+	refuseConfig bool
+	// noFolders makes config tell no folder
+	noFolders bool
 	// refuseIdle makes idle fail, as MPD does without the read permission
 	refuseIdle bool
 	// pictures and covers map a song file to its embedded picture, for
@@ -170,6 +174,12 @@ func (f *fakeMPD) handle(line string) string {
 	name, args := parseCommand(line)
 	switch name {
 	case "config":
+		if f.refuseConfig {
+			return "ACK [4@0] {config} Command only permitted to local clients\n"
+		}
+		if f.noFolders {
+			return "OK\n"
+		}
 		return "music_directory: /music\nplaylist_directory: /playlists\nOK\n"
 	case "clear":
 		f.queue, f.current, f.lastLoaded = nil, -1, ""

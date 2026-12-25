@@ -153,6 +153,16 @@ func (p *Player) SearchWebradios(ctx context.Context, directory string, q webrad
 	return d.Search(ctx, q)
 }
 
+// WebradioFilterValues lists the values of a filter of directory, failing as
+// SearchWebradios does.
+func (p *Player) WebradioFilterValues(ctx context.Context, directory string, f webradios.Filter, q webradios.FilterQuery) (values []webradios.FilterValue, more bool, err error) {
+	d, err := p.webradioDirectory(directory)
+	if err != nil {
+		return nil, false, err
+	}
+	return d.FilterValues(ctx, f, q)
+}
+
 func (p *Player) webradioDirectory(name string) (webradios.Directory, error) {
 	d, ok := p.directories[name]
 	if !ok {

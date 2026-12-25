@@ -13,6 +13,11 @@ func (t *Tuner) SearchWebradios(ctx context.Context, directory string, q webradi
 	return t.player.SearchWebradios(ctx, directory, q)
 }
 
+// WebradioFilterValues lists the values of a filter of directory.
+func (t *Tuner) WebradioFilterValues(ctx context.Context, directory string, f webradios.Filter, q webradios.FilterQuery) (values []webradios.FilterValue, more bool, err error) {
+	return t.player.WebradioFilterValues(ctx, directory, f, q)
+}
+
 // The webradios of the API. Each change reads the playlist again: another
 // client may have changed it through MPD, or by hand.
 

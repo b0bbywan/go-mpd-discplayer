@@ -168,4 +168,12 @@ func TestSearchWebradios(t *testing.T) {
 	if _, _, err := tu.SearchWebradios(t.Context(), "other", webradios.Query{}); !errors.Is(err, webradios.ErrUnknownDirectory) {
 		t.Errorf("SearchWebradios() of an unknown directory: error = %v, want ErrUnknownDirectory", err)
 	}
+
+	values, more, err := tu.WebradioFilterValues(t.Context(), "fake", webradios.FilterGenres, webradios.FilterQuery{Name: "jazz"})
+	if want := []webradios.FilterValue{{Value: "genres", Name: "jazz"}}; err != nil || !more || !reflect.DeepEqual(values, want) {
+		t.Errorf("WebradioFilterValues() = %+v, %v, %v, want %+v", values, more, err, want)
+	}
+	if _, _, err := tu.WebradioFilterValues(t.Context(), "other", webradios.FilterGenres, webradios.FilterQuery{}); !errors.Is(err, webradios.ErrUnknownDirectory) {
+		t.Errorf("WebradioFilterValues() of an unknown directory: error = %v, want ErrUnknownDirectory", err)
+	}
 }

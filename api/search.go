@@ -51,6 +51,11 @@ type searchResponse struct {
 	pageResponse
 }
 
+type filterValuesResponse struct {
+	Values []webradios.FilterValue `json:"values"`
+	pageResponse
+}
+
 func (s *Server) registerSearchRoutes(t Tuner) {
 	s.mux.HandleFunc(
 		"GET /webradios/{directory}",
@@ -66,6 +71,26 @@ func (s *Server) registerSearchRoutes(t Tuner) {
 				return
 			}
 			writeJSON(w, searchResponse{newWebradiosResponse(found), newPageResponse(q.Limit, q.Offset, more)})
+		},
+	)
+	s.mux.HandleFunc(
+		"GET /webradios/{directory}/{filter}",
+		func(w http.ResponseWriter, r *http.Request) {
+			filter := webradios.Filter(r.PathValue("filter"))
+			q, err := ParseFilterQuery(filter, r.URL.RawQuery)
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+			values, more, err := t.WebradioFilterValues(r.Context(), r.PathValue("directory"), filter, q)
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+			if values == nil {
+				values = []webradios.FilterValue{} // an empty list rather than null
+			}
+			writeJSON(w, filterValuesResponse{values, newPageResponse(q.Limit, q.Offset, more)})
 		},
 	)
 }
@@ -95,6 +120,32 @@ func ParseSearch(rawQuery string) (webradios.Query, error) {
 			if !slices.Contains(webradios.Orders, q.Order) {
 				err = fmt.Errorf("must be one of %v", webradios.Orders)
 			}
+		case "limit":
+			q.Limit, err = parseInt(value, 1, maxSearchLimit)
+		case "offset":
+			q.Offset, err = parseInt(value, 0, 0)
+		default:
+			err = errUnknownParameter
+		}
+		return err
+	})
+	return q, err
+}
+
+// ParseFilterQuery reads the parameters of the values of filter. The countries
+// have none.
+func ParseFilterQuery(filter webradios.Filter, rawQuery string) (webradios.FilterQuery, error) {
+	q := webradios.FilterQuery{Limit: defaultSearchLimit}
+	if filter == webradios.FilterCountries {
+		q.Limit = webradios.AllCountries
+	}
+	err := parseParams(rawQuery, func(key, value string) (err error) {
+		if filter == webradios.FilterCountries {
+			return errUnknownParameter
+		}
+		switch key {
+		case "name":
+			q.Name = value
 		case "limit":
 			q.Limit, err = parseInt(value, 1, maxSearchLimit)
 		case "offset":

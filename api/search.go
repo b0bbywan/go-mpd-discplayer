@@ -62,14 +62,14 @@ func (s *Server) registerSearchRoutes(p Player) {
 	s.mux.HandleFunc(
 		"GET /webradios/{directory}",
 		func(w http.ResponseWriter, r *http.Request) {
-			q, err := parseSearch(r.URL.RawQuery)
+			q, err := ParseSearch(r.URL.RawQuery)
 			if err != nil {
-				writeError(w, err)
+				WriteError(w, err)
 				return
 			}
 			found, more, err := p.SearchWebradios(r.Context(), r.PathValue("directory"), q)
 			if err != nil {
-				writeError(w, err)
+				WriteError(w, err)
 				return
 			}
 			writeJSON(w, searchResponse{newWebradiosResponse(found), newPageResponse(q.Limit, q.Offset, more)})
@@ -79,14 +79,14 @@ func (s *Server) registerSearchRoutes(p Player) {
 		"GET /webradios/{directory}/{filter}",
 		func(w http.ResponseWriter, r *http.Request) {
 			filter := webradios.Filter(r.PathValue("filter"))
-			q, err := parseFilterQuery(filter, r.URL.RawQuery)
+			q, err := ParseFilterQuery(filter, r.URL.RawQuery)
 			if err != nil {
-				writeError(w, err)
+				WriteError(w, err)
 				return
 			}
 			values, more, err := p.WebradioFilterValues(r.Context(), r.PathValue("directory"), filter, q)
 			if err != nil {
-				writeError(w, err)
+				WriteError(w, err)
 				return
 			}
 			if values == nil {
@@ -97,8 +97,8 @@ func (s *Server) registerSearchRoutes(p Player) {
 	)
 }
 
-// parseSearch reads the parameters of a search.
-func parseSearch(rawQuery string) (webradios.Query, error) {
+// ParseSearch reads the parameters of a search.
+func ParseSearch(rawQuery string) (webradios.Query, error) {
 	q := webradios.Query{Order: webradios.OrderPopularity, Limit: defaultSearchLimit}
 	err := parseParams(rawQuery, func(key, value string) (err error) {
 		switch key {
@@ -136,9 +136,9 @@ func parseSearch(rawQuery string) (webradios.Query, error) {
 	return q, err
 }
 
-// parseFilterQuery reads the parameters of the values of filter. The countries
+// ParseFilterQuery reads the parameters of the values of filter. The countries
 // have none.
-func parseFilterQuery(filter webradios.Filter, rawQuery string) (webradios.FilterQuery, error) {
+func ParseFilterQuery(filter webradios.Filter, rawQuery string) (webradios.FilterQuery, error) {
 	q := webradios.FilterQuery{Limit: defaultSearchLimit}
 	if filter == webradios.FilterCountries {
 		q.Limit = allCountries

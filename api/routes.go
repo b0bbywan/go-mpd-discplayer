@@ -80,7 +80,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 		func(w http.ResponseWriter, r *http.Request) {
 			st := p.State()
 			if st.Playback == nil {
-				writeError(w, errNoPlayback)
+				WriteError(w, errNoPlayback)
 				return
 			}
 			writeJSON(w, newStatusResponse(st))
@@ -91,7 +91,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 		func(w http.ResponseWriter, r *http.Request) {
 			st := p.State()
 			if st.Playback == nil {
-				writeError(w, errNoPlayback)
+				WriteError(w, errNoPlayback)
 				return
 			}
 			version := songCoverVersion(*st.Playback)
@@ -106,7 +106,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 				return
 			}
 			if err != nil {
-				writeError(w, err)
+				WriteError(w, err)
 				return
 			}
 			serveSongCover(w, r, cover)
@@ -171,7 +171,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 		func(w http.ResponseWriter, r *http.Request) {
 			st := p.State()
 			if st.Playback == nil {
-				writeError(w, errNoPlayback)
+				WriteError(w, errNoPlayback)
 				return
 			}
 			writeJSON(w, newMountsResponse(st.Mounts))
@@ -199,7 +199,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 		func(w http.ResponseWriter, r *http.Request) {
 			list := p.State().Webradios
 			if list == nil {
-				writeError(w, webradios.ErrNoFolder)
+				WriteError(w, webradios.ErrNoFolder)
 				return
 			}
 			writeJSON(w, newWebradiosResponse(list))
@@ -230,7 +230,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 		"DELETE /player/webradios/{id}",
 		func(w http.ResponseWriter, r *http.Request) {
 			if err := p.RemoveWebradio(r.PathValue("id")); err != nil {
-				writeError(w, err)
+				WriteError(w, err)
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -319,7 +319,7 @@ func handleFileError(w http.ResponseWriter, r *http.Request, err error) {
 // handleActionError writes the HTTP response of a player action.
 func handleActionError(w http.ResponseWriter, err error) {
 	if err != nil {
-		writeError(w, err)
+		WriteError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -328,7 +328,7 @@ func handleActionError(w http.ResponseWriter, err error) {
 // writeWebradio writes the webradio saved, with status, or the error.
 func writeWebradio(w http.ResponseWriter, saved webradios.Webradio, err error, status int) {
 	if err != nil {
-		writeError(w, err)
+		WriteError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -336,11 +336,11 @@ func writeWebradio(w http.ResponseWriter, saved webradios.Webradio, err error, s
 	writeJSON(w, newWebradioResponse(saved))
 }
 
-// writeError writes err as plain text, with the HTTP status telling what
+// WriteError writes err as plain text, with the HTTP status telling what
 // failed: 502 for MPD or a webradio directory, 404 for something unknown, a song
 // without cover or the webradios without their folder, 409 for the disc drives
 // or a webradio saved already, 400 for an invalid webradio or search.
-func writeError(w http.ResponseWriter, err error) {
+func WriteError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, mpdplayer.ErrMPD), errors.Is(err, webradios.ErrUnavailable):
 		http.Error(w, err.Error(), http.StatusBadGateway)

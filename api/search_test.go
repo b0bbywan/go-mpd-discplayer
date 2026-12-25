@@ -41,7 +41,7 @@ func TestParseSearch(t *testing.T) {
 		{query: "name=%zz"},
 	}
 	for _, tt := range tests {
-		got, err := parseSearch(tt.query)
+		got, err := ParseSearch(tt.query)
 		if !tt.ok {
 			if !errors.Is(err, errInvalidSearch) {
 				t.Errorf("%q: error = %v, want errInvalidSearch", tt.query, err)
@@ -49,7 +49,7 @@ func TestParseSearch(t *testing.T) {
 			continue
 		}
 		if err != nil || got != tt.want {
-			t.Errorf("%q: parseSearch() = %+v, %v, want %+v", tt.query, got, err, tt.want)
+			t.Errorf("%q: ParseSearch() = %+v, %v, want %+v", tt.query, got, err, tt.want)
 		}
 	}
 }

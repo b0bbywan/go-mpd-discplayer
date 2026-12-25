@@ -10,7 +10,6 @@ license: "MIT"
 depends:
   - mpd
   - libcdio-paranoia2t64
-  - libdiscid0
   - libudev1
 
 contents:
@@ -35,6 +34,5 @@ overrides:
     # libasound at runtime).
     depends:
       - glibc
-      - libdiscid
       - libudev.so=1-64
       - mpd

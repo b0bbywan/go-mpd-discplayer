@@ -58,7 +58,7 @@ Download the binary for your architecture from the [releases page](https://githu
 
 ```bash
 # Debian / Raspberry Pi OS (mpd brings libcdio-paranoia for CD playback)
-sudo apt install libdiscid0 libudev1
+sudo apt install libudev1
 ```
 
 ### Build from source
@@ -69,10 +69,10 @@ Install the dev libraries first:
 
 ```bash
 # Debian
-sudo apt install gcc libdiscid-dev libudev-dev libasound2-dev pkg-config
+sudo apt install gcc libudev-dev
 
 # Fedora
-sudo dnf install gcc libdiscid-devel systemd-devel alsa-lib-devel pkgconf
+sudo dnf install gcc systemd-devel
 ```
 
 Then:
@@ -469,7 +469,7 @@ Schedule:
 Note: Ensure that the `usb_label` matches the label of the USB device. For audio CDs, only `cdda://` protocol is supported for now.
 
 #### Notifications Options
-- **AudioBackend**: `"pulse"` *(default)*, `"alsa"` or `"none` (disable notifications).
+- **AudioBackend**: `"pulse"` *(default)*, `"alsa"` (tries PulseAudio first, ALSA when no server is reachable) or `"none"` (disable notifications).
 - **PulseServer**: Check [Pulseaudio Server String doc](https://www.freedesktop.org/wiki/Software/PulseAudio/Documentation/User/ServerStrings/)
 - **SoundsLocation**: `"/usr/local/share/mpd-discplayer"` *(default)*. No default sounds are provided at the moment. Notifications expect `in.pcm`, `out.pcm` and `error.pcm` to be present in the specified folder or notifications will be disabled.
 

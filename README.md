@@ -173,7 +173,7 @@ The `mount` commands only see USB storages mounted by MPD, with `MountConfig: mp
 The options `--play`, `--stop` and `--eject` of previous versions still work but are deprecated: use `disc play`, `disc clear` and `disc eject` instead.
 
 ### Web UI
-When the web API is enabled (see [Web API Options](#web-api-options)), the daemon serves a page at its root, http://127.0.0.1:8019/ by default. It shows the current song with its cover, full screen on a click, the disc and the USB storages mounted in MPD, kept up to date as they change, and plays, pauses, skips, stops and ejects them. It also plays the URL of a stream, and lists, plays, saves, edits and removes the [webradios](#webradios). With the `symlink` mount method, the USB drives are not listed.
+When the web API is enabled (see [Web API Options](#web-api-options)), the daemon serves a page at its root, http://127.0.0.1:8019/ by default. It shows the current song with its cover, full screen on a click, the disc and the USB storages mounted in MPD, kept up to date as they change, and plays, pauses, skips, stops and ejects them. It also plays the URL of a stream, and lists, plays, saves, edits and removes the [webradios](#webradios). It searches others in [Radio Browser](https://www.radio-browser.info/), by name, country, language and genre, to play them, or save them with their star. The countries are in the language of the browser. With the `symlink` mount method, the USB drives are not listed.
 
 Behind a reverse proxy, serve it from the Unix socket. When it is under a path, the proxy has to remove that path from the requests and to send it in `X-Forwarded-Prefix`, which is ignored on the TCP port. `GET /events`, a stream the page stays connected to, must not be buffered.
 
@@ -534,7 +534,7 @@ The web API and the web UI are disabled by default. Under the `API` key:
 
 #### Webradio Options
 Under the `Webradios` key:
-- **RadioBrowser.Enabled**: `true` *(default)*. Set to `false` to disable the search of the web API in [Radio Browser](https://www.radio-browser.info/), and to stop telling it the webradios played. The daemon only calls it for these two, so never while the web API is disabled.
+- **RadioBrowser.Enabled**: `true` *(default)*. Set to `false` to disable the search of the web API and the web UI in [Radio Browser](https://www.radio-browser.info/), and to stop telling it the webradios played. The daemon only calls it for these two, so never while the web API is disabled.
 
 ### Environment Variables
 

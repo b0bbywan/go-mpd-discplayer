@@ -13,6 +13,7 @@ import (
 
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 type fakePlayer struct{ state.Store }
@@ -68,7 +69,7 @@ func TestPageStreamForm(t *testing.T) {
 	if !strings.Contains(body, `hx-post="player/stream/play"`) || strings.Contains(body, `name="name"`) {
 		t.Errorf("not the plain stream form without webradios:\n%s", body)
 	}
-	player.SetWebradios([]state.Webradio{})
+	player.SetWebradios([]webradios.Webradio{})
 	body = get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 	for _, want := range []string{`hx-post="player/webradios"`, `name="name"`, `name="image"`, `sse-swap="webradios"`} {
 		if !strings.Contains(body, want) {
@@ -80,7 +81,7 @@ func TestPageStreamForm(t *testing.T) {
 // The edit button of a webradio gives the form its logo, to keep or change.
 func TestPageWebradioEditImage(t *testing.T) {
 	player := &fakePlayer{}
-	player.SetWebradios([]state.Webradio{{URL: "https://radio.example/fip", Name: "FIP", Image: "https://radio.example/fip.png"}})
+	player.SetWebradios([]webradios.Webradio{{URL: "https://radio.example/fip", Name: "FIP", Image: "https://radio.example/fip.png"}})
 	body := get(t, newTestHandler(player), httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 	if !strings.Contains(body, `data-image="https://radio.example/fip.png"`) {
 		t.Errorf("no logo on the edit button:\n%s", body)
@@ -203,7 +204,7 @@ func TestEvents(t *testing.T) {
 	check("on connection", "player", "disc", "mounts", "webradios")
 	player.SetDisc(&state.Disc{Device: "/dev/sr0"})
 	check("for the disc", "player", "disc")
-	player.SetWebradios([]state.Webradio{{URL: "https://radio.example/", Name: "My radio"}})
+	player.SetWebradios([]webradios.Webradio{{URL: "https://radio.example/", Name: "My radio"}})
 	check("for the webradios", "player", "webradios")
 	player.SetPlayback(&mpdplayer.Playback{State: "stop"})
 	check("for the playback", "player", "disc", "mounts", "webradios")

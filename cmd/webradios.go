@@ -1,46 +1,57 @@
 package cmd
 
 import (
+	"context"
+	"fmt"
 	"log"
 
-	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
+
+// SearchWebradios searches the webradios of directory.
+func (t *Tuner) SearchWebradios(ctx context.Context, directory string, q webradios.Query) (found []webradios.Webradio, more bool, err error) {
+	d, ok := t.player.Directories[directory]
+	if !ok {
+		return nil, false, fmt.Errorf("%s: %w", directory, webradios.ErrUnknownDirectory)
+	}
+	return d.Search(ctx, q)
+}
 
 // The webradios of the API. Each change reads the playlist again: another
 // client may have changed it through MPD, or by hand.
 
-func (t *Tuner) AddWebradio(w state.Webradio) (state.Webradio, error) {
-	return w, t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
-		return state.AddWebradio(list, w)
+func (t *Tuner) AddWebradio(w webradios.Webradio) (webradios.Webradio, error) {
+	return w, t.changeWebradios(func(list []webradios.Webradio) ([]webradios.Webradio, error) {
+		return webradios.Add(list, w)
 	})
 }
 
-func (t *Tuner) UpdateWebradio(id string, w state.Webradio) (state.Webradio, error) {
-	return w, t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
-		return state.UpdateWebradio(list, id, w)
+func (t *Tuner) UpdateWebradio(id string, w webradios.Webradio) (webradios.Webradio, error) {
+	return w, t.changeWebradios(func(list []webradios.Webradio) ([]webradios.Webradio, error) {
+		return webradios.Update(list, id, w)
 	})
 }
 
 // PatchWebradio changes the webradio id as apply does, applied to the webradio
 // read from the playlist, and returns it.
-func (t *Tuner) PatchWebradio(id string, apply func(state.Webradio) (state.Webradio, error)) (state.Webradio, error) {
-	var patched state.Webradio
-	err := t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
-		i, err := state.FindWebradio(list, id)
+func (t *Tuner) PatchWebradio(id string, apply func(webradios.Webradio) (webradios.Webradio, error)) (webradios.Webradio, error) {
+	var patched webradios.Webradio
+	err := t.changeWebradios(func(list []webradios.Webradio) ([]webradios.Webradio, error) {
+		i, err := webradios.Find(list, id)
 		if err != nil {
 			return nil, err
 		}
 		if patched, err = apply(list[i]); err != nil {
 			return nil, err
 		}
-		return state.UpdateWebradio(list, id, patched)
+		return webradios.Update(list, id, patched)
 	})
 	return patched, err
 }
 
 func (t *Tuner) RemoveWebradio(id string) error {
-	return t.changeWebradios(func(list []state.Webradio) ([]state.Webradio, error) {
-		return state.RemoveWebradio(list, id)
+	return t.changeWebradios(func(list []webradios.Webradio) ([]webradios.Webradio, error) {
+		return webradios.Remove(list, id)
 	})
 }
 
@@ -54,16 +65,42 @@ func (t *Tuner) PlayWebradio(id string) error {
 	if err != nil {
 		return err
 	}
-	pos, err := state.FindWebradio(list, id)
+	pos, err := webradios.Find(list, id)
 	if err != nil {
 		return err
 	}
-	return t.player.PlayWebradio(pos)
+	return t.startWebradio(list[pos], func() error { return t.player.PlayWebradio(pos) })
+}
+
+// startWebradio starts w with start: every webradio the web API plays goes
+// through it, saved or not.
+func (t *Tuner) startWebradio(w webradios.Webradio, start func() error) error {
+	if err := start(); err != nil {
+		return err
+	}
+	t.reportPlay(w)
+	return nil
+}
+
+// reportPlay tells the directories asking for it that w is played, without
+// waiting for them: the playback does not depend on them.
+func (t *Tuner) reportPlay(w webradios.Webradio) {
+	for name, directory := range t.player.Directories {
+		reporter, ok := directory.(webradios.PlayReporter)
+		if !ok {
+			continue
+		}
+		t.wg.Go(func() {
+			if err := reporter.ReportPlay(t.ctx, w); err != nil {
+				log.Printf("warning: failed to report the play of %s to %s: %v", w.URL, name, err)
+			}
+		})
+	}
 }
 
 // changeWebradios writes the webradios change returns from the ones of the
 // playlist.
-func (t *Tuner) changeWebradios(change func([]state.Webradio) ([]state.Webradio, error)) error {
+func (t *Tuner) changeWebradios(change func([]webradios.Webradio) ([]webradios.Webradio, error)) error {
 	t.webradiosMu.Lock()
 	defer t.webradiosMu.Unlock()
 	list, err := t.readWebradios()
@@ -95,9 +132,9 @@ func (t *Tuner) refreshWebradios() {
 
 // readWebradios reads the webradios of the playlist, and keeps them in the
 // state.
-func (t *Tuner) readWebradios() ([]state.Webradio, error) {
+func (t *Tuner) readWebradios() ([]webradios.Webradio, error) {
 	if t.player.Webradios == "" {
-		return nil, state.ErrNoWebradios
+		return nil, webradios.ErrNoFolder
 	}
 	list, err := t.player.Webradios.Read()
 	if err != nil {

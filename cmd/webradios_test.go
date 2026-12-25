@@ -1,20 +1,21 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
-	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 // newWebradioTestTuner is a tuner whose webradio playlist holds list.
-func newWebradioTestTuner(t *testing.T, client *fakeClient, list ...state.Webradio) *Tuner {
+func newWebradioTestTuner(t *testing.T, client *fakeClient, list ...webradios.Webradio) *Tuner {
 	t.Helper()
 	tu := newTestTuner(client, &fakeMounter{})
-	tu.player.Webradios = state.NewWebradioFile(t.TempDir())
+	tu.player.Webradios = webradios.NewFile(t.TempDir())
 	if list != nil {
 		if err := tu.player.Webradios.Write(list); err != nil {
 			t.Fatal(err)
@@ -25,10 +26,10 @@ func newWebradioTestTuner(t *testing.T, client *fakeClient, list ...state.Webrad
 }
 
 // assertWebradios checks the state and the playlist both hold want.
-func assertWebradios(t *testing.T, tu *Tuner, want ...state.Webradio) {
+func assertWebradios(t *testing.T, tu *Tuner, want ...webradios.Webradio) {
 	t.Helper()
 	if want == nil {
-		want = []state.Webradio{}
+		want = []webradios.Webradio{}
 	}
 	if got := tu.State().Webradios; !reflect.DeepEqual(got, want) {
 		t.Errorf("state = %+v, want %+v", got, want)
@@ -39,8 +40,8 @@ func assertWebradios(t *testing.T, tu *Tuner, want ...state.Webradio) {
 }
 
 var (
-	radioA = state.Webradio{URL: "https://a.example/live", Name: "A", Genre: "Jazz"}
-	radioB = state.Webradio{URL: "https://b.example/live", Name: "B"}
+	radioA = webradios.Webradio{URL: "https://a.example/live", Name: "A", Genre: "Jazz"}
+	radioB = webradios.Webradio{URL: "https://b.example/live", Name: "B"}
 )
 
 func TestWebradios(t *testing.T) {
@@ -55,8 +56,8 @@ func TestWebradios(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertWebradios(t, tu, radioA, radioB)
-	if _, err := tu.AddWebradio(radioA); !errors.Is(err, state.ErrWebradioExists) {
-		t.Errorf("AddWebradio() again: error = %v, want ErrWebradioExists", err)
+	if _, err := tu.AddWebradio(radioA); !errors.Is(err, webradios.ErrExists) {
+		t.Errorf("AddWebradio() again: error = %v, want ErrExists", err)
 	}
 
 	renamed := radioA
@@ -68,19 +69,19 @@ func TestWebradios(t *testing.T) {
 
 	withLogo := renamed
 	withLogo.Image = "https://a.example/logo"
-	setLogo := func(w state.Webradio) (state.Webradio, error) { w.Image = withLogo.Image; return w, nil }
+	setLogo := func(w webradios.Webradio) (webradios.Webradio, error) { w.Image = withLogo.Image; return w, nil }
 	if got, err := tu.PatchWebradio(renamed.ID(), setLogo); err != nil || !reflect.DeepEqual(got, withLogo) {
 		t.Errorf("PatchWebradio() = %+v, %v, want %+v", got, err, withLogo)
 	}
 	assertWebradios(t, tu, withLogo, radioB)
 	errRefused := errors.New("refused")
-	refuse := func(w state.Webradio) (state.Webradio, error) { w.Name = "Refused"; return w, errRefused }
+	refuse := func(w webradios.Webradio) (webradios.Webradio, error) { w.Name = "Refused"; return w, errRefused }
 	if _, err := tu.PatchWebradio(renamed.ID(), refuse); !errors.Is(err, errRefused) {
 		t.Errorf("PatchWebradio() refused: error = %v, want errRefused", err)
 	}
 	assertWebradios(t, tu, withLogo, radioB)
-	if _, err := tu.PatchWebradio("nope", setLogo); !errors.Is(err, state.ErrUnknownWebradio) {
-		t.Errorf("PatchWebradio() of an unknown id: error = %v, want ErrUnknownWebradio", err)
+	if _, err := tu.PatchWebradio("nope", setLogo); !errors.Is(err, webradios.ErrUnknown) {
+		t.Errorf("PatchWebradio() of an unknown id: error = %v, want ErrUnknown", err)
 	}
 
 	if err := tu.PlayWebradio(radioB.ID()); err != nil {
@@ -92,8 +93,8 @@ func TestWebradios(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertWebradios(t, tu, radioB)
-	if err := tu.PlayWebradio(renamed.ID()); !errors.Is(err, state.ErrUnknownWebradio) {
-		t.Errorf("PlayWebradio() of a webradio removed: error = %v, want ErrUnknownWebradio", err)
+	if err := tu.PlayWebradio(renamed.ID()); !errors.Is(err, webradios.ErrUnknown) {
+		t.Errorf("PlayWebradio() of a webradio removed: error = %v, want ErrUnknown", err)
 	}
 	assertCalls(t, client, "StartPlaylistEntry Webradios 1")
 }
@@ -101,7 +102,7 @@ func TestWebradios(t *testing.T) {
 // A change starts from the playlist, which another client may have changed.
 func TestWebradiosChangedElsewhere(t *testing.T) {
 	tu := newWebradioTestTuner(t, &fakeClient{}, radioA)
-	if err := tu.player.Webradios.Write([]state.Webradio{radioA, radioB}); err != nil {
+	if err := tu.player.Webradios.Write([]webradios.Webradio{radioA, radioB}); err != nil {
 		t.Fatal(err)
 	}
 	if err := tu.RemoveWebradio(radioA.ID()); err != nil {
@@ -135,9 +136,78 @@ func TestWebradiosUnavailable(t *testing.T) {
 		"add":  func() error { _, err := tu.AddWebradio(radioA); return err }(),
 		"play": tu.PlayWebradio(radioA.ID()),
 	} {
-		if !errors.Is(err, state.ErrNoWebradios) {
-			t.Errorf("%s: error = %v, want ErrNoWebradios", name, err)
+		if !errors.Is(err, webradios.ErrNoFolder) {
+			t.Errorf("%s: error = %v, want ErrNoFolder", name, err)
 		}
 	}
 	assertCalls(t, client)
+}
+
+// fakeDirectory finds a webradio named after the search.
+type fakeDirectory struct{}
+
+func (fakeDirectory) Search(_ context.Context, q webradios.Query) ([]webradios.Webradio, bool, error) {
+	return []webradios.Webradio{{Name: q.Name}}, true, nil
+}
+
+// reportedDirectory is told of the webradios played, and answers err.
+type reportedDirectory struct {
+	fakeDirectory
+	played chan webradios.Webradio
+	err    error
+}
+
+func (d reportedDirectory) ReportPlay(_ context.Context, w webradios.Webradio) error {
+	d.played <- w
+	return d.err
+}
+
+func TestReportPlay(t *testing.T) {
+	found := webradios.Webradio{URL: "https://c.example/live", RadioBrowserUUID: "uuid"}
+	tests := []struct {
+		name string
+		play func(*Tuner) error
+		fail string // the MPD operation failing
+		err  error  // the one of the report
+		want []webradios.Webradio
+	}{
+		{"saved", func(tu *Tuner) error { return tu.PlayWebradio(radioB.ID()) }, "", nil, []webradios.Webradio{radioB}},
+		{"not saved", func(tu *Tuner) error { return tu.PlayStream(found) }, "", nil, []webradios.Webradio{found}},
+		{"report failing", func(tu *Tuner) error { return tu.PlayStream(found) }, "", errFake, []webradios.Webradio{found}},
+		{"saved, not started", func(tu *Tuner) error { return tu.PlayWebradio(radioB.ID()) }, "StartPlaylistEntry", nil, nil},
+		{"not saved, not started", func(tu *Tuner) error { return tu.PlayStream(found) }, "StartPlayback", nil, nil},
+		{"resumed", (*Tuner).Play, "", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tu := newWebradioTestTuner(t, &fakeClient{fail: map[string]bool{tt.fail: true}}, radioA, radioB)
+			directory := reportedDirectory{played: make(chan webradios.Webradio, 2), err: tt.err}
+			// One that does not ask for the plays is left alone
+			tu.player.Directories = map[string]webradios.Directory{"reported": directory, "other": fakeDirectory{}}
+			if err := tt.play(tu); (err != nil) != (tt.fail != "") {
+				t.Errorf("play error = %v, want one: %v", err, tt.fail != "")
+			}
+			tu.wg.Wait()
+			close(directory.played)
+			var got []webradios.Webradio
+			for w := range directory.played {
+				got = append(got, w)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("reported = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSearchWebradios(t *testing.T) {
+	tu := newTestTuner(&fakeClient{}, &fakeMounter{})
+	tu.player.Directories = map[string]webradios.Directory{"fake": fakeDirectory{}}
+	found, more, err := tu.SearchWebradios(t.Context(), "fake", webradios.Query{Name: "FIP"})
+	if err != nil || !more || len(found) != 1 || found[0].Name != "FIP" {
+		t.Errorf("SearchWebradios() = %+v, %v, %v", found, more, err)
+	}
+	if _, _, err := tu.SearchWebradios(t.Context(), "other", webradios.Query{}); !errors.Is(err, webradios.ErrUnknownDirectory) {
+		t.Errorf("SearchWebradios() of an unknown directory: error = %v, want ErrUnknownDirectory", err)
+	}
 }

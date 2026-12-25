@@ -258,7 +258,7 @@ func TestPlayerActions(t *testing.T) {
 		wantErr bool
 	}{
 		{"PlayDisc", func(p *Player) error { return p.PlayDisc(context.Background(), "/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
-		{"PlayURL", func(p *Player) error { return p.PlayURL("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}, false},
+		{"PlayStream", func(p *Player) error { return p.PlayStream("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}, false},
 		{"Stop", func(p *Player) error { return p.Stop() }, []string{"Stop"}, false},
 		{"StopDisc", func(p *Player) error { return p.StopDisc() }, []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
 		{"ClearDisc", func(p *Player) error { return p.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},

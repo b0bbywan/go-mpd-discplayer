@@ -7,6 +7,7 @@ import (
 
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 func seconds(s float64) *float64 { return &s }
@@ -103,11 +104,11 @@ func TestPlayingState(t *testing.T) {
 }
 
 func TestWebradiosView(t *testing.T) {
-	fip := state.Webradio{URL: "https://radio.example/fip", Name: "FIP", Country: "France", Genre: "Jazz", Image: "https://radio.example/fip.png"}
-	other := state.Webradio{URL: "http://added.example/live", Image: "fip.webp"}
+	fip := webradios.Webradio{URL: "https://radio.example/fip", Name: "FIP", Country: "France", Genre: "Jazz", Image: "https://radio.example/fip.png"}
+	other := webradios.Webradio{URL: "http://added.example/live", Image: "fip.webp"}
 	st := state.State{
 		Playback:  &mpdplayer.Playback{State: "pause", Source: mpdplayer.SourceStream, URL: fip.URL, Name: "FIP - the stream"},
-		Webradios: []state.Webradio{fip, other},
+		Webradios: []webradios.Webradio{fip, other},
 	}
 	want := webradiosView{Available: true, Webradios: []webradioView{
 		{ID: fip.ID(), Name: "FIP", URL: fip.URL, Image: fip.Image, Details: "France · Jazz", Playing: "pause"},

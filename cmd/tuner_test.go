@@ -12,6 +12,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 func TestDispatch(t *testing.T) {
@@ -123,7 +124,7 @@ func TestTunerActions(t *testing.T) {
 		{"StopDisc", func(p api.Player) error { return p.StopDisc() }, []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
 		{"ClearDisc", func(p api.Player) error { return p.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
 		{"EjectDisc", func(p api.Player) error { return p.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}, true},
-		{"PlayURL", func(p api.Player) error { return p.PlayURL("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}, false},
+		{"PlayStream", func(p api.Player) error { return p.PlayStream(webradios.Webradio{URL: "http://radio/stream"}) }, []string{"StartPlayback http://radio/stream"}, false},
 		{"Play", api.Player.Play, []string{"Play"}, false},
 		{"Pause", api.Player.Pause, []string{"Pause"}, false},
 		{"Next", api.Player.Next, []string{"Next"}, false},

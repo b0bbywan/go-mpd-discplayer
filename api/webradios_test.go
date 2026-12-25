@@ -10,13 +10,14 @@ import (
 	"testing"
 
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 var jsonHeader = http.Header{"Content-Type": {"application/json"}}
 
 func TestListWebradios(t *testing.T) {
-	fip := state.Webradio{URL: "https://radio.example/fip", Name: "FIP", Country: "France", Bitrate: 128}
-	player := &fakePlayer{state: state.State{Webradios: []state.Webradio{fip, {URL: "http://added.example/"}}}}
+	fip := webradios.Webradio{URL: "https://radio.example/fip", Name: "FIP", Country: "France", Bitrate: 128}
+	player := &fakePlayer{state: state.State{Webradios: []webradios.Webradio{fip, {URL: "http://added.example/"}}}}
 	rec := serve(t, player, http.MethodGet, "/player/webradios", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -32,7 +33,7 @@ func TestListWebradios(t *testing.T) {
 			"bitrate": 128.0, "radiobrowser_uuid": nil,
 		},
 		{
-			"id": state.Webradio{URL: "http://added.example/"}.ID(), "name": nil, "url": "http://added.example/",
+			"id": webradios.Webradio{URL: "http://added.example/"}.ID(), "name": nil, "url": "http://added.example/",
 			"genre": nil, "image": nil, "homepage": nil, "country": nil, "region": nil, "language": nil,
 			"description": nil, "codec": nil, "bitrate": nil, "radiobrowser_uuid": nil,
 		},
@@ -41,7 +42,7 @@ func TestListWebradios(t *testing.T) {
 		t.Errorf("body = %v,\nwant %v", got, want)
 	}
 
-	player.state.Webradios = []state.Webradio{}
+	player.state.Webradios = []webradios.Webradio{}
 	if rec := serve(t, player, http.MethodGet, "/player/webradios", nil); rec.Body.String() != "[]\n" {
 		t.Errorf("body = %q without webradios, want []", rec.Body.String())
 	}
@@ -61,16 +62,16 @@ func TestWebradioRoutes(t *testing.T) {
 		call               string
 	}{
 		{http.MethodPost, "/player/webradios", body, nil, http.StatusCreated, "add_webradio FIP https://radio.example/fip"},
-		{http.MethodPost, "/player/webradios", body, state.ErrWebradioExists, http.StatusConflict, "add_webradio FIP https://radio.example/fip"},
-		{http.MethodPost, "/player/webradios", body, state.ErrNoWebradios, http.StatusNotFound, "add_webradio FIP https://radio.example/fip"},
+		{http.MethodPost, "/player/webradios", body, webradios.ErrExists, http.StatusConflict, "add_webradio FIP https://radio.example/fip"},
+		{http.MethodPost, "/player/webradios", body, webradios.ErrNoFolder, http.StatusNotFound, "add_webradio FIP https://radio.example/fip"},
 		{http.MethodPut, "/player/webradios/" + id, body, nil, http.StatusOK, "update_webradio " + id + " FIP https://radio.example/fip"},
-		{http.MethodPut, "/player/webradios/" + id, body, state.ErrUnknownWebradio, http.StatusNotFound, "update_webradio " + id + " FIP https://radio.example/fip"},
+		{http.MethodPut, "/player/webradios/" + id, body, webradios.ErrUnknown, http.StatusNotFound, "update_webradio " + id + " FIP https://radio.example/fip"},
 		{http.MethodPatch, "/player/webradios/" + id, `{"image": "https://radio.example/logo.png"}`, nil, http.StatusOK, "patch_webradio " + id},
-		{http.MethodPatch, "/player/webradios/" + id, `{}`, state.ErrUnknownWebradio, http.StatusNotFound, "patch_webradio " + id},
-		{http.MethodPatch, "/player/webradios/" + id, `{}`, state.ErrWebradioExists, http.StatusConflict, "patch_webradio " + id},
+		{http.MethodPatch, "/player/webradios/" + id, `{}`, webradios.ErrUnknown, http.StatusNotFound, "patch_webradio " + id},
+		{http.MethodPatch, "/player/webradios/" + id, `{}`, webradios.ErrExists, http.StatusConflict, "patch_webradio " + id},
 		{http.MethodDelete, "/player/webradios/" + id, "", nil, http.StatusNoContent, "remove_webradio " + id},
 		{http.MethodPost, "/player/webradios/" + id + "/play", "", nil, http.StatusAccepted, "play_webradio " + id},
-		{http.MethodPost, "/player/webradios/" + id + "/play", "", fmt.Errorf("x: %w", state.ErrUnknownWebradio), http.StatusNotFound, "play_webradio " + id},
+		{http.MethodPost, "/player/webradios/" + id + "/play", "", fmt.Errorf("x: %w", webradios.ErrUnknown), http.StatusNotFound, "play_webradio " + id},
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("%s %s %v", tt.method, tt.path, tt.err), func(t *testing.T) {
@@ -143,15 +144,15 @@ func TestPatchWebradioValidation(t *testing.T) {
 }
 
 func TestPatchWebradio(t *testing.T) {
-	w := state.Webradio{URL: "https://a/", Name: "A", Genre: "Jazz", Image: "https://a/logo", Bitrate: 128}
+	w := webradios.Webradio{URL: "https://a/", Name: "A", Genre: "Jazz", Image: "https://a/logo", Bitrate: 128}
 	tests := []struct {
 		body string
-		want state.Webradio
+		want webradios.Webradio
 	}{
 		{`{}`, w},
-		{`{"name": null, "image": ""}`, state.Webradio{URL: "https://a/", Name: "A", Genre: "Jazz", Bitrate: 128}},
-		{`{"image": " https://a/new "}`, state.Webradio{URL: "https://a/", Name: "A", Genre: "Jazz", Image: "https://a/new", Bitrate: 128}},
-		{`{"bitrate": 0}`, state.Webradio{URL: "https://a/", Name: "A", Genre: "Jazz", Image: "https://a/logo"}},
+		{`{"name": null, "image": ""}`, webradios.Webradio{URL: "https://a/", Name: "A", Genre: "Jazz", Bitrate: 128}},
+		{`{"image": " https://a/new "}`, webradios.Webradio{URL: "https://a/", Name: "A", Genre: "Jazz", Image: "https://a/new", Bitrate: 128}},
+		{`{"bitrate": 0}`, webradios.Webradio{URL: "https://a/", Name: "A", Genre: "Jazz", Image: "https://a/logo"}},
 	}
 	for _, tt := range tests {
 		got, err := patchWebradio(json.RawMessage(tt.body))(w)
@@ -161,9 +162,9 @@ func TestPatchWebradio(t *testing.T) {
 	}
 
 	// Added by another client without a name, which the patch must then give
-	unnamed := state.Webradio{URL: "https://a/"}
-	if _, err := patchWebradio(json.RawMessage(`{"genre": "Jazz"}`))(unnamed); !errors.Is(err, errInvalidWebradio) {
-		t.Errorf("patch leaving no name: error = %v, want errInvalidWebradio", err)
+	unnamed := webradios.Webradio{URL: "https://a/"}
+	if _, err := patchWebradio(json.RawMessage(`{"genre": "Jazz"}`))(unnamed); !errors.Is(err, webradios.ErrInvalid) {
+		t.Errorf("patch leaving no name: error = %v, want ErrInvalid", err)
 	}
 	if _, err := patchWebradio(json.RawMessage(`{"name": "A", "genre": "Jazz"}`))(unnamed); err != nil {
 		t.Errorf("patch giving the name: error = %v", err)

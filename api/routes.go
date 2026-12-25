@@ -18,6 +18,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 type mountResponse struct {
@@ -198,7 +199,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 		func(w http.ResponseWriter, r *http.Request) {
 			list := p.State().Webradios
 			if list == nil {
-				writeError(w, state.ErrNoWebradios)
+				writeError(w, webradios.ErrNoFolder)
 				return
 			}
 			writeJSON(w, newWebradiosResponse(list))
@@ -206,14 +207,14 @@ func (s *Server) registerPlayerRoutes(p Player) {
 	)
 	s.mux.HandleFunc(
 		"POST /player/webradios",
-		withBody(validateWebradio, func(w http.ResponseWriter, r *http.Request, req *state.Webradio) {
+		withBody((*webradios.Webradio).Validate, func(w http.ResponseWriter, r *http.Request, req *webradios.Webradio) {
 			saved, err := p.AddWebradio(*req)
 			writeWebradio(w, saved, err, http.StatusCreated)
 		}),
 	)
 	s.mux.HandleFunc(
 		"PUT /player/webradios/{id}",
-		withBody(validateWebradio, func(w http.ResponseWriter, r *http.Request, req *state.Webradio) {
+		withBody((*webradios.Webradio).Validate, func(w http.ResponseWriter, r *http.Request, req *webradios.Webradio) {
 			saved, err := p.UpdateWebradio(r.PathValue("id"), *req)
 			writeWebradio(w, saved, err, http.StatusOK)
 		}),
@@ -244,8 +245,8 @@ func (s *Server) registerPlayerRoutes(p Player) {
 
 	s.mux.HandleFunc(
 		"POST /player/stream/play",
-		withBody(validateStream, func(w http.ResponseWriter, r *http.Request, req *streamRequest) {
-			handleActionError(w, p.PlayURL(req.URL))
+		withBody(validateStream, func(w http.ResponseWriter, r *http.Request, req *webradios.Webradio) {
+			handleActionError(w, p.PlayStream(*req))
 		}),
 	)
 }
@@ -325,7 +326,7 @@ func handleActionError(w http.ResponseWriter, err error) {
 }
 
 // writeWebradio writes the webradio saved, with status, or the error.
-func writeWebradio(w http.ResponseWriter, saved state.Webradio, err error, status int) {
+func writeWebradio(w http.ResponseWriter, saved webradios.Webradio, err error, status int) {
 	if err != nil {
 		writeError(w, err)
 		return
@@ -336,19 +337,20 @@ func writeWebradio(w http.ResponseWriter, saved state.Webradio, err error, statu
 }
 
 // writeError writes err as plain text, with the HTTP status telling what
-// failed: 502 for MPD, 404 for something unknown, a song without cover or the
-// webradios without their folder, 409 for the disc drives or a webradio saved
-// already, 400 for an invalid webradio.
+// failed: 502 for MPD or a webradio directory, 404 for something unknown, a song
+// without cover or the webradios without their folder, 409 for the disc drives
+// or a webradio saved already, 400 for an invalid webradio or search.
 func writeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, mpdplayer.ErrMPD):
+	case errors.Is(err, mpdplayer.ErrMPD), errors.Is(err, webradios.ErrUnavailable):
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	case errors.Is(err, mpdplayer.ErrUnknownMount), errors.Is(err, mpdplayer.ErrNoCover),
-		errors.Is(err, state.ErrUnknownWebradio), errors.Is(err, state.ErrNoWebradios):
+		errors.Is(err, webradios.ErrUnknown), errors.Is(err, webradios.ErrNoFolder),
+		errors.Is(err, webradios.ErrUnknownDirectory):
 		http.Error(w, err.Error(), http.StatusNotFound)
-	case errors.Is(err, errInvalidWebradio):
+	case errors.Is(err, webradios.ErrInvalid), errors.Is(err, errInvalidSearch):
 		http.Error(w, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, state.ErrWebradioExists):
+	case errors.Is(err, webradios.ErrExists):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, detect.ErrNoDisc), errors.Is(err, detect.ErrSeveralDiscs),
 		errors.Is(err, detect.ErrNoDrive), errors.Is(err, detect.ErrSeveralDrives):
@@ -447,9 +449,9 @@ func PlaybackCoverURL(st state.State) *string {
 // webradioLogo is the URL of the logo of the webradio of the stream url, nil
 // without one. Another client may have written anything in the playlist, so
 // only an http or https URL is kept.
-func webradioLogo(webradios []state.Webradio, url string) *string {
-	for _, w := range webradios {
-		if w.URL == url && isWebURL(w.Image) {
+func webradioLogo(list []webradios.Webradio, url string) *string {
+	for _, w := range list {
+		if w.URL == url && webradios.IsWebURL(w.Image) {
 			return &w.Image
 		}
 	}

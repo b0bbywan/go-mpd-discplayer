@@ -11,6 +11,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 // queueSize is more events than a machine has devices: receive never waits for
@@ -293,9 +294,9 @@ func (t *Tuner) ClearDisc() error {
 	return t.player.ClearDisc()
 }
 
-func (t *Tuner) PlayURL(url string) error {
+func (t *Tuner) PlayStream(w webradios.Webradio) error {
 	t.plays.cancelAll()
-	return t.player.PlayURL(url)
+	return t.startWebradio(w, func() error { return t.player.PlayStream(w.URL) })
 }
 
 func (t *Tuner) Play() error {

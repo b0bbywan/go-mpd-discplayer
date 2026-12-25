@@ -207,13 +207,14 @@ When enabled (see [Web API Options](#web-api-options)), the daemon exposes the s
 | `POST /player/mounts/{name}/stop` | Same as `mount stop <name>` |
 | `POST /player/mounts/{name}/clear` | Same as `mount clear <name>` |
 | `POST /player/mounts/{name}/eject` | Same as `mount eject <name>` |
-| `POST /player/stream/play` | Same as `stream play`, for an `http` or `https` URL only. JSON body: `{"url": "<url>"}` |
+| `POST /player/stream/play` | Same as `stream play`, for an `http` or `https` URL only. JSON body: `{"url": "<url>"}`, or a webradio found by a search as is |
 | `GET /player/webradios` | The webradios saved, as JSON (see below) |
 | `POST /player/webradios` | Save a webradio, given as JSON like in the list without its `id`. Answers `201 Created` with the webradio |
 | `PUT /player/webradios/{id}` | Replace the webradio `id`, given as for `POST`: a field left out is cleared. Answers `200 OK` with the webradio, its `id` changing with its URL |
 | `PATCH /player/webradios/{id}` | Change the fields given of the webradio `id`: a field left out or `null` is kept, an empty one (`0` for `bitrate`) is cleared; `name` and `url` cannot be cleared. The result is checked as a whole: for a webradio another client added without a `name`, give one. Answers `200 OK` like `PUT` |
 | `DELETE /player/webradios/{id}` | Remove the webradio `id`. Answers `204 No Content` |
 | `POST /player/webradios/{id}/play` | Play the webradio `id` alone |
+| `GET /webradios/radiobrowser` | Search the webradios of [Radio Browser](https://www.radio-browser.info/), as JSON (see below) |
 | `POST /player/play`, `/pause`, `/next`, `/previous`, `/stop` | Same as `play`, `pause`, `next`, `previous` and `stop`. Each keeps a disc or a USB storage still being loaded from starting |
 | `GET /player/status` | Playback state, disc in the drive and USB storages mounted in MPD, as JSON (see below) |
 | `GET /player/cover` | Cover of the current song, read from MPD, for a song of a USB storage or of the MPD library. Use the URL given in the status |
@@ -245,7 +246,40 @@ With the `symlink` mount method, the mount list is empty and the other mount rou
 - `name` and `url` are required to save one, `url`, `image` and `homepage` being `http` or `https` URLs. A webradio added by another client may have no `name`.
 - `image` is the URL of its logo, `radiobrowser_uuid` its id in [radio-browser](https://www.radio-browser.info/). A field is `null` when unknown.
 
-Without the playlist folder, the webradio routes answer `404`.
+Without the playlist folder, the `/player/webradios` routes answer `404`.
+
+`GET /webradios/radiobrowser?genre=jazz&countrycode=FR&limit=1` answers with a page of the webradios found:
+
+```json
+{
+  "webradios": [{
+    "id": "28ffc19ac40af726",
+    "name": "FIP Jazz",
+    "url": "http://icecast.radiofrance.fr/fipjazz-hifi.aac",
+    "genre": "aac, jazz, public radio, radio france",
+    "image": "https://www.fip.fr/dist/favicons/logo-120.png",
+    "homepage": "https://www.fip.fr/jazz/webradio",
+    "country": "France",
+    "region": null,
+    "language": "french",
+    "description": null,
+    "codec": "AAC",
+    "bitrate": 192,
+    "radiobrowser_uuid": "5b9ceedf-eb85-11e9-a96c-52543be04c81"
+  }],
+  "limit": 1,
+  "offset": 0,
+  "next_offset": 1
+}
+```
+
+- Each filter is optional: `name`, `genre` and `language` (in English) match a part of the value, `countrycode` is an ISO 3166-1 code of two letters, `codec` a codec such as `MP3`, `bitrate_min` in kbit/s. The webradios known as broken are left out.
+- `order`: `popularity` (default) and `bitrate`, the highest first, or `name`.
+- `limit`: size of a page, `20` by default, up to `100`. Ask the next page with `next_offset` as the `offset`; it is `null` on the last one. A page may hold less than `limit`: a webradio without a name or an `http` or `https` URL is left out.
+- A webradio found can be given as is to `POST /player/webradios` to save it, and to `POST /player/stream/play` to play it. Its `id` is the one it is saved with: found in `GET /player/webradios`, it is saved already.
+- An invalid or unknown parameter answers `400`, `502` tells that Radio Browser cannot be reached, `404` that it is disabled (see [Webradio Options](#webradio-options)).
+
+As Radio Browser asks, the daemon tells it when a webradio with a `radiobrowser_uuid` is played from the web API or the web UI, saved or not: it ranks them by their plays. The playback does not wait for it.
 
 `GET /player/status` answers from what the daemon knows, without asking MPD: it watches the MPD playback, queue and mounts, and reads them all again each time it connects to MPD. A storage mounted or unmounted in MPD by another client, `mpc` or the `mount` commands, is seen too:
 
@@ -419,6 +453,9 @@ API:
   Bind: "127.0.0.1"
   Port: 8019
   Socket: ""
+Webradios:
+  RadioBrowser:
+    Enabled: true
 
 ```
 
@@ -479,6 +516,10 @@ The web API and the web UI are disabled by default. Under the `API` key:
 - **Bind**: `"127.0.0.1"` *(default)*. Address of the TCP listener, `"0.0.0.0"` to listen on all interfaces.
 - **Port**: `8019` *(default)*. Port of the TCP listener, `0` disables it.
 - **Socket**: `""` *(default, none)*. Unix socket to serve on too, for a reverse proxy running as the same user. A socket left behind by a previous run is replaced.
+
+#### Webradio Options
+Under the `Webradios` key:
+- **RadioBrowser.Enabled**: `true` *(default)*. Set to `false` to disable the search of the web API in [Radio Browser](https://www.radio-browser.info/), and to stop telling it the webradios played. The daemon only calls it for these two, so never while the web API is disabled.
 
 ### Environment Variables
 

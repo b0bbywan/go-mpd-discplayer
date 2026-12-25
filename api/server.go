@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 // Player is the disc player driven by the API.
@@ -28,13 +29,15 @@ type Player interface {
 	ClearMount(name string) error // stop the USB storage and remove its files from the queue
 	EjectMount(name string) error // unmount a USB storage from MPD
 
-	PlayURL(url string) error // play a stream
+	PlayStream(w webradios.Webradio) error // play a webradio, saved or not, from its URL
 
-	AddWebradio(w state.Webradio) (state.Webradio, error)                                                // save a webradio, wrapping state.ErrWebradioExists for its URL saved already
-	UpdateWebradio(id string, w state.Webradio) (state.Webradio, error)                                  // replace the webradio id with w
-	PatchWebradio(id string, apply func(state.Webradio) (state.Webradio, error)) (state.Webradio, error) // change the webradio id as apply does
-	RemoveWebradio(id string) error                                                                      // remove the webradio id
-	PlayWebradio(id string) error                                                                        // play the webradio id
+	AddWebradio(w webradios.Webradio) (webradios.Webradio, error)                                                    // save a webradio, wrapping webradios.ErrExists for its URL saved already
+	UpdateWebradio(id string, w webradios.Webradio) (webradios.Webradio, error)                                      // replace the webradio id with w
+	PatchWebradio(id string, apply func(webradios.Webradio) (webradios.Webradio, error)) (webradios.Webradio, error) // change the webradio id as apply does
+	RemoveWebradio(id string) error                                                                                  // remove the webradio id
+	PlayWebradio(id string) error                                                                                    // play the webradio id
+
+	SearchWebradios(ctx context.Context, directory string, q webradios.Query) (found []webradios.Webradio, more bool, err error) // search a page of the webradios of directory, wrapping webradios.ErrUnknownDirectory or ErrUnavailable
 
 	Play() error     // resume playback, or start the queue again after a stop
 	Pause() error    // pause playback, whatever is playing
@@ -65,6 +68,7 @@ func NewServer(cfg Config, player Player) *Server {
 		config: cfg,
 	}
 	server.registerPlayerRoutes(player)
+	server.registerSearchRoute(player)
 	return server
 }
 

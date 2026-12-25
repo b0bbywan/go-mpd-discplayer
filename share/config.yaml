@@ -51,6 +51,12 @@ MountConfig: "mpd"
 #  # Unix socket for a reverse proxy, empty = none
 #  Socket: "/run/user/1000/mpd-discplayer.sock"
 
+# Webradio search of the web API in Radio Browser (enabled by default). It is
+# also told of its webradios played from the web API, which it ranks them by
+#Webradios:
+#  RadioBrowser:
+#    Enabled: true
+
 # Audio backend for notifications
 # "pulse": PulseAudio (default)
 # "alsa": ALSA direct

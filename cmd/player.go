@@ -21,7 +21,8 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/mounts"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
-	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios/radiobrowser"
 )
 
 const (
@@ -85,7 +86,9 @@ type Player struct {
 	Notifier  *notifications.Notifier
 	Mounter   deviceMounter
 	scheduler *scheduler
-	Webradios state.WebradioFile // "" while the playlist folder of MPD is unknown
+	Webradios webradios.File // "" while the playlist folder of MPD is unknown
+	// Directories are the webradio directories to search, by name
+	Directories map[string]webradios.Directory
 }
 
 func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) {
@@ -101,6 +104,7 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	viper.SetDefault("AudioBackend", "pulse")
 	viper.SetDefault("PulseServer", "")
 	viper.SetDefault("MountConfig", "mpd")
+	viper.SetDefault("Webradios.RadioBrowser.Enabled", true)
 	viper.SetDefault("Schedule", make(map[string]string))
 
 	// Load from configuration file, environment variables, and CLI flags
@@ -176,16 +180,28 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 		Mounter:   mounter,
 		scheduler: scheduler,
 		Webradios: webradioFile(viper.GetString("MPDPlaylistFolder")),
+
+		Directories: webradioDirectories(),
 	}, nil
+}
+
+// webradioDirectories are the webradio directories enabled in the
+// configuration.
+func webradioDirectories() map[string]webradios.Directory {
+	directories := map[string]webradios.Directory{}
+	if viper.GetBool("Webradios.RadioBrowser.Enabled") {
+		directories[radiobrowser.Name] = radiobrowser.New(AppName + "/" + AppVersion)
+	}
+	return directories
 }
 
 // webradioFile is the webradio playlist of the MPD playlist folder dir, ""
 // when dir is unknown.
-func webradioFile(dir string) state.WebradioFile {
+func webradioFile(dir string) webradios.File {
 	if dir == "" {
 		return ""
 	}
-	return state.NewWebradioFile(dir)
+	return webradios.NewFile(dir)
 }
 
 func (p *Player) Close() {
@@ -264,8 +280,8 @@ func (p *Player) startDisc(ctx context.Context, drive string, res *cue.Result) e
 	return nil
 }
 
-// PlayURL replaces the queue with url, a webradio for instance, and starts playback.
-func (p *Player) PlayURL(url string) error {
+// PlayStream replaces the queue with url, a webradio for instance, and starts playback.
+func (p *Player) PlayStream(url string) error {
 	if err := p.Client.StartPlayback(url); err != nil {
 		return fmt.Errorf("error playing %s: %w", url, err)
 	}
@@ -275,7 +291,7 @@ func (p *Player) PlayURL(url string) error {
 // PlayWebradio replaces the queue with the webradio at pos in the webradio
 // playlist, and starts playback.
 func (p *Player) PlayWebradio(pos int) error {
-	if err := p.Client.StartPlaylistEntry(state.WebradioPlaylist, pos); err != nil {
+	if err := p.Client.StartPlaylistEntry(webradios.Playlist, pos); err != nil {
 		return fmt.Errorf("error playing the webradio %d: %w", pos+1, err)
 	}
 	return nil

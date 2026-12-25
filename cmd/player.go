@@ -19,7 +19,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
-	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 const AppName = "mpd-discplayer"
@@ -84,7 +84,7 @@ type Player struct {
 	// the Tuner reads them only once it is ready.
 	Cuer      cueResolver // nil when the cuer config is invalid, discs then play without metadata
 	Mounter   deviceMounter
-	Webradios state.WebradioFile // "" while the playlist folder of MPD is unknown
+	Webradios webradios.File // "" while the playlist folder of MPD is unknown
 
 	folders    mpdplayer.Folders // the configured ones, "" for one MPD has to tell
 	newCuer    func(library string) cueResolver
@@ -250,7 +250,7 @@ func (p *Player) PlayURL(url string) error {
 // PlayWebradio replaces the queue with the webradio at pos in the webradio
 // playlist, and starts playback.
 func (p *Player) PlayWebradio(pos int) error {
-	if err := p.Client.StartPlaylistEntry(state.WebradioPlaylist, pos); err != nil {
+	if err := p.Client.StartPlaylistEntry(webradios.Playlist, pos); err != nil {
 		return fmt.Errorf("error playing the webradio %d: %w", pos+1, err)
 	}
 	return nil

@@ -69,6 +69,10 @@ const (
 	FilterGenres    Filter = "genres"
 )
 
+// AllCountries is a limit over the number of countries: their list is always
+// asked whole.
+const AllCountries = 300
+
 // FilterQuery tells the values of a filter to list.
 type FilterQuery struct {
 	Name   string // part of the name, not applied to the countries

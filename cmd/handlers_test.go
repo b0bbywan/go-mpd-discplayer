@@ -186,8 +186,11 @@ func newTestPlayer(client *fakeClient, mounter *fakeMounter) *Player {
 	}
 }
 
+// newTestTuner is a tuner MPD has already answered.
 func newTestTuner(client *fakeClient, mounter *fakeMounter) *Tuner {
-	return NewTuner(context.Background(), func() {}, newTestPlayer(client, mounter))
+	tu := NewTuner(context.Background(), func() {}, newTestPlayer(client, mounter))
+	close(tu.ready)
+	return tu
 }
 
 // callHandler runs the callback of the handler of kind for event.
@@ -285,7 +288,7 @@ func TestPlayerActions(t *testing.T) {
 		{"PlayMount unknown", func(p *Player) error { return p.PlayMount(context.Background(), "NAS") }, []string{"USBMounts"}, true},
 		{"ClearMount unknown", func(p *Player) error { return p.ClearMount("NAS") }, []string{"USBMounts"}, true},
 		{"EjectMount unknown", func(p *Player) error { return p.EjectMount("MYUSB2") }, []string{"USBMounts"}, true},
-		{"ExecuteAction disc play", run(Action{Name: ActionDiscPlay, Device: "/dev/sr1"}), []string{"StartDiscPlayback /dev/sr1"}, false},
+		{"ExecuteAction disc play", run(Action{Name: ActionDiscPlay, Device: "/dev/sr1"}), []string{"GetFolders", "StartDiscPlayback /dev/sr1"}, false},
 		{"ExecuteAction disc stop", run(Action{Name: ActionDiscStop}), []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
 		{"ExecuteAction disc clear", run(Action{Name: ActionDiscClear}), []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
 		{"ExecuteAction disc eject", run(Action{Name: ActionDiscEject, Device: notADrive}), []string{"StopAndRemove cdda:// .disc-cuer/"}, true},

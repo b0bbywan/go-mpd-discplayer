@@ -306,13 +306,13 @@ func noSongCover(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, mpdplayer.ErrNoCover.Error(), http.StatusNotFound)
 }
 
-// handleFileError answers 404 for a missing file, 500 otherwise.
+// handleFileError answers 404 for a missing file, as writeError does otherwise.
 func handleFileError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		http.NotFound(w, r)
 		return
 	}
-	http.Error(w, err.Error(), http.StatusInternalServerError)
+	writeError(w, err)
 }
 
 // handleActionError writes the HTTP response of a player action.

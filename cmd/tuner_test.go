@@ -77,9 +77,12 @@ func runUntilDone(t *testing.T, tu *Tuner, events <-chan detect.DeviceEvent) {
 
 func TestRunDispatchesUntilEventsClosed(t *testing.T) {
 	var calls []string
+	ready := make(chan struct{})
+	close(ready)
 	tu := &Tuner{
 		ctx:    context.Background(),
 		player: &Player{},
+		ready:  ready,
 		handlers: []Handler{
 			recordingHandler(detect.DeviceDisc, &calls, nil),
 			recordingHandler(detect.DeviceUSB, &calls, nil),

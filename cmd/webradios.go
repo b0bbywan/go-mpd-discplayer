@@ -96,6 +96,9 @@ func (t *Tuner) refreshWebradios() {
 // readWebradios reads the webradios of the playlist, and keeps them in the
 // state.
 func (t *Tuner) readWebradios() ([]state.Webradio, error) {
+	if !t.isReady() {
+		return nil, errNotReady
+	}
 	if t.player.Webradios == "" {
 		return nil, state.ErrNoWebradios
 	}

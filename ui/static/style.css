@@ -20,6 +20,7 @@ body {
   margin: 0 auto;
   max-width: 1040px;
   min-height: 100vh;
+  min-height: 100dvh; /* without the bars of a phone browser */
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -38,8 +39,20 @@ header p { font-size: 12px; color: var(--muted); }
 
 main, .sources { display: flex; gap: 16px; }
 main { flex-direction: column; }
+main, .sources { flex: 1; }
+.player { flex: none; }
 .sources { align-items: flex-start; }
 .sources > .card { flex: 1 1 0; min-width: 0; }
+/* The webradios fill the height left: their list scrolls, not the page, unless
+   it would be too low */
+#webradios { align-self: stretch; }
+#webradios, #saved { display: flex; flex-direction: column; gap: 12px; }
+#webradios h2 { margin-bottom: 0; }
+#saved { flex: 1; }
+.scroll { position: relative; flex: 1; min-height: 240px; }
+/* Out of the flow, its length does not stretch the page */
+.scroll > * { position: absolute; inset: 0 -8px 0 0; padding-right: 8px; overflow-y: auto; }
+.scroll > *, .options { color-scheme: dark; scrollbar-width: thin; overscroll-behavior: contain; }
 
 .card { border-radius: 12px; background: var(--card); padding: 16px; }
 .card h2 { display: flex; margin-bottom: 12px; color: var(--label); }
@@ -180,9 +193,95 @@ input {
   font-size: 14px;
 }
 input::placeholder { color: var(--muted); }
+input[type="search"] { color-scheme: dark; } /* its clear button */
 
-/* The webradios: their list, then the form adding or editing one */
-.webradio-form { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--raised); }
+/* The search of webradios */
+#search:not(.htmx-request) .loader, #search.htmx-request .inbox .icon:not(.loader) { display: none; }
+#filters-toggle { position: relative; }
+#filters-toggle[aria-expanded="true"] { background: var(--line); }
+.count {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 16px;
+  border-radius: 8px;
+  padding: 0 4px;
+  background: var(--accent);
+  color: var(--ground);
+  font-size: 10px;
+  line-height: 16px;
+}
+.filters { position: relative; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  color: var(--label);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip .icon { width: 16px; height: 16px; }
+.chip .value { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .value:empty { display: none; }
+.filter.on .chip { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
+.filter[open] .chip { border-color: var(--accent); }
+#order[data-order="popularity"] [data-order]:not([data-order="popularity"]),
+#order[data-order="bitrate"] [data-order]:not([data-order="bitrate"]),
+#order[data-order="name"] [data-order]:not([data-order="name"]) { display: none; }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+/* Over the webradios found, which stay in place */
+.pop {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px;
+  background: var(--ground);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+/* Five and a half values: the cut one tells that others follow */
+.options { min-height: 44px; max-height: 242px; margin-top: 4px; overflow-y: auto; }
+.option {
+  width: 100%;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.option:hover, .option[aria-pressed="true"] { background: var(--raised); }
+.option[aria-pressed="true"]::after { content: '✕'; color: var(--accent); }
+.option:focus-visible { outline-offset: -2px; }
+.option .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code { flex: none; border-radius: 4px; padding: 0 5px; background: var(--raised); color: var(--text-soft); font-size: 11px; font-weight: 600; }
+.star { background: none; color: var(--muted); }
+.star[aria-pressed="true"] { color: var(--amber); }
+.star[aria-pressed="true"] .icon { fill: currentColor; }
+.more { width: 100%; margin-top: 10px; }
+
+/* The form adding or editing a webradio, under their list */
+#stream-fold > summary { display: flex; border: 1px dashed var(--line); background: none; color: var(--label); }
+.webradio-form { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .webradio-form .actions { display: flex; gap: 8px; margin-top: 4px; }
 .webradio-form .actions .button { flex: 1; }
 .button.danger { color: #fca5a5; }
@@ -217,6 +316,7 @@ input::placeholder { color: var(--muted); }
 /* A phone or the odio panel: the sources one at a time, under tabs */
 @media (max-width: 719px) {
   .sources { flex-direction: column; align-items: stretch; }
+  .sources > #local { flex: none; }
   .tabs { display: flex; }
   .sources .card h2 { display: none; }
   .sources:not([data-tab="webradios"]) #webradios, .sources[data-tab="webradios"] #local { display: none; }

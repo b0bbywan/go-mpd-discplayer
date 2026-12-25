@@ -1,0 +1,74 @@
+{{/* search is the search field with its filters. The hidden inputs hold the
+filters, which ui.js sets from the lists outside of the form: what is typed there
+is not a search */}}
+{{define "search"}}
+<form id="search" class="field" role="search" autocomplete="off" hx-get="search/{{.Directory}}" hx-trigger="submit, input delay:400ms" hx-sync="this:replace" hx-target="#results ul">
+  <div class="inbox">
+    {{template "icon-search"}}{{template "icon-loader"}}
+    <input name="name" type="search" aria-label="Search" title="Search">
+  </div>
+  <button type="button" id="filters-toggle" class="button" aria-label="Filters" title="Filters" aria-expanded="false" aria-controls="filters">
+    {{template "icon-filters"}}<span id="filters-count" class="count" hidden></span>
+  </button>
+  {{- range .Filters}}
+  <input type="hidden" name="{{.Param}}">
+  {{- end}}
+  <input type="hidden" name="order" value="popularity">
+</form>
+<div id="filters" class="filters" hidden>
+  {{- range .Filters}}
+  {{- $path := print "search/" $.Directory "/" .Filter}}
+  <details class="filter" name="filters" data-param="{{.Param}}" data-label="{{.Label}}" hx-sync="this:replace">
+    <summary class="chip" aria-label="{{.Label}}" title="{{.Label}}">{{template "icon-filter" .Filter}}<span class="value"></span>{{template "icon-down"}}</summary>
+    <div class="pop">
+      <div class="field">
+        <div class="inbox">
+          {{template "icon-search"}}
+          {{- /* The countries are all there: ui.js filters them, by their translated names */}}
+          <input name="name" type="search" autocomplete="off" aria-label="Filter the list" title="Filter the list"
+            {{- if ne .Filter "countries"}} hx-get="{{$path}}" hx-trigger="input changed delay:300ms" hx-target="next .options"{{end}}>
+        </div>
+        <button type="button" class="button" data-clear aria-label="Remove the filter" title="Remove the filter" hidden>{{template "icon-cancel"}}</button>
+      </div>
+      <ul class="options" hx-get="{{$path}}" hx-trigger="toggle[target.open] from:closest details"></ul>
+    </div>
+  </details>
+  {{- end}}
+  <button type="button" id="order" class="chip" data-order="popularity" aria-label="Sorted by popularity" title="Sorted by popularity">
+    {{- template "icon-sort"}}{{template "icon-order" "popularity"}}{{template "icon-order" "bitrate"}}{{template "icon-order" "name"}}
+  </button>
+</div>
+{{- end}}
+
+{{define "results"}}
+{{- $savable := .Savable}}
+{{- range .Webradios}}
+<li class="medium" hx-ext="json-enc" hx-vals="{{.JSON}}">
+  {{template "webradio-about" .}}
+  {{- if $savable}}
+  <button type="button" class="button star" aria-label="Save {{.Name}}" title="Save" aria-pressed="{{.Saved}}" data-id="{{.ID}}" hx-post="player/webradios" hx-swap="none">{{template "icon-save"}}</button>
+  {{- end}}
+  <button type="button" class="button primary" aria-label="Play {{.Name}}" title="Play" hx-post="player/stream/play" hx-swap="none">{{template "icon-play"}}</button>
+</li>
+{{- end}}
+{{- if .Empty}}
+<li class="empty" role="img" aria-label="No webradio found" title="No webradio found">{{template "icon-no-result"}}</li>
+{{- end}}
+{{- template "more" .Next}}
+{{- end}}
+
+{{define "filter-values"}}
+{{- range .Values}}
+<li><button type="button" class="option" data-value="{{.Value}}" aria-pressed="false">
+  {{- if ne .Value .Name}}<span class="code">{{.Value}}</span>{{end}}<span class="name">{{.Name}}</span><span class="hint">{{.Webradios}}</span></button></li>
+{{- end}}
+{{- template "more" .Next}}
+{{- end}}
+
+{{/* more is replaced by the next page once scrolled to. A click asks for it
+again after an error */}}
+{{define "more"}}
+{{- if .}}
+<li><button type="button" class="button more" aria-label="More" title="More" hx-get="{{.}}" hx-trigger="intersect once, click" hx-target="closest li" hx-swap="outerHTML">{{template "icon-down"}}</button></li>
+{{- end}}
+{{- end}}

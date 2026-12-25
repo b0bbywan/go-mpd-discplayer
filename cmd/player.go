@@ -499,25 +499,27 @@ func (p *Player) NotifyEvent(name string) {
 // setMpdFolders sets the folders of MPD left to their defaults to the ones MPD
 // tells.
 func setMpdFolders(mpdClient *mpdplayer.ReconnectingMPDClient) error {
-	library := viper.GetString("MPDLibraryFolder") == defaultMpdFolder
-	playlists := viper.GetString("MPDPlaylistFolder") == ""
-	if !library && !playlists {
-		return nil
-	}
-	folders, err := mpdClient.GetFolders()
+	folders, err := mpdClient.GetFolders(configuredFolders())
 	if err != nil {
-		return fmt.Errorf("warning: Couldn't get the folders of mpd: %w", err)
+		return fmt.Errorf("couldn't get the folders of MPD: %w", err)
 	}
-	if playlists && folders.Playlists != "" {
-		viper.Set("MPDPlaylistFolder", folders.Playlists)
-		log.Printf("Overriding MPDPlaylistFolder with playlist directory from MPD: %s", folders.Playlists)
+	viper.Set("MPDPlaylistFolder", folders.Playlists)
+	if folders.Music == "" {
+		return fmt.Errorf("music directory of MPD unknown, using %s", defaultMpdFolder)
 	}
-	if library {
-		if folders.Music == "" {
-			return fmt.Errorf("warning: music_directory not found in mpd config")
-		}
-		viper.Set("MPDLibraryFolder", folders.Music)
-		log.Printf("Overriding MPDLibraryFolder with music directory from MPD: %s", folders.Music)
-	}
+	viper.Set("MPDLibraryFolder", folders.Music)
 	return nil
+}
+
+// configuredFolders are the folders of the config, "" for one left to its
+// default, that MPD has to tell.
+func configuredFolders() mpdplayer.Folders {
+	folders := mpdplayer.Folders{
+		Music:     viper.GetString("MPDLibraryFolder"),
+		Playlists: viper.GetString("MPDPlaylistFolder"),
+	}
+	if folders.Music == defaultMpdFolder {
+		folders.Music = ""
+	}
+	return folders
 }

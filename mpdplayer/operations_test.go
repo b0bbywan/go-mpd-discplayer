@@ -56,11 +56,30 @@ func TestStartPlaylistEntry(t *testing.T) {
 }
 
 func TestGetFolders(t *testing.T) {
-	f := newFakeMPD()
-	client := f.start(t)
-	folders, err := client.GetFolders()
-	if want := (Folders{Music: "/music", Playlists: "/playlists"}); err != nil || folders != want {
-		t.Errorf("GetFolders() = %+v, %v, want %+v", folders, err, want)
+	library, both := Folders{Music: "/m"}, Folders{Music: "/m", Playlists: "/p"}
+	tests := []struct {
+		name                    string
+		refuseConfig, noFolders bool
+		configured, want        Folders
+		wantCommands            []string
+	}{
+		{name: "told by MPD", want: Folders{Music: "/music", Playlists: "/playlists"}, wantCommands: []string{"config"}},
+		{name: "one configured", configured: library, want: Folders{Music: "/m", Playlists: "/playlists"}, wantCommands: []string{"config"}},
+		{name: "configured", configured: both, want: both, wantCommands: []string{}},
+		// Over TCP, asking again would not help
+		{name: "refused", refuseConfig: true, configured: library, want: library, wantCommands: []string{"config"}},
+		{name: "not told", noFolders: true, wantCommands: []string{"config"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeMPD()
+			f.refuseConfig, f.noFolders = tt.refuseConfig, tt.noFolders
+			got, err := f.start(t).GetFolders(tt.configured)
+			if err != nil || got != tt.want {
+				t.Errorf("GetFolders() = %+v, %v, want %+v", got, err, tt.want)
+			}
+			assertCommands(t, f, tt.wantCommands...)
+		})
 	}
 }
 

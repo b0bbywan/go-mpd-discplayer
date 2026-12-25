@@ -22,11 +22,17 @@ func isConnError(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &opErr)
 }
 
+// isRefused reports whether MPD answered a command with an error, rather than
+// being out of reach.
+func isRefused(err error) bool {
+	var mpdErr mpd.Error
+	return errors.As(err, &mpdErr)
+}
+
 // markMPDError wraps err with ErrMPD when MPD failed it. Other errors, from
 // the drive for instance, are returned as they are.
 func markMPDError(err error) error {
-	var mpdErr mpd.Error
-	if errors.As(err, &mpdErr) {
+	if isRefused(err) {
 		return fmt.Errorf("%w: %w", ErrMPD, err)
 	}
 	return err

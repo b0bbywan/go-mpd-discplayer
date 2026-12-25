@@ -32,7 +32,8 @@ type playerView struct {
 	Stopped bool
 	Skip    bool // there are other songs to play in the queue
 
-	Live     bool // a stream, without progress
+	Webradio string // id of the webradio of a stream, "" once stopped
+	Live     bool   // a stream, without progress
 	Progress *progressView
 }
 
@@ -106,6 +107,9 @@ func newPlayerView(st state.State, now time.Time) playerView {
 		v.Title = cmp.Or(webradioName(st.PlayingWebradio()), pb.Name, streamHost(pb.URL))
 		v.Details = join(pb.Artist, pb.Title)
 		v.Live = !v.Stopped
+		if v.Live {
+			v.Webradio = webradios.Webradio{URL: pb.URL}.ID()
+		}
 	default:
 		v.Source, v.Icon = "Library", "music"
 		v.Title = cmp.Or(v.Title, path.Base(pb.File))
@@ -243,7 +247,7 @@ type webradioView struct {
 	Name    string
 	URL     string
 	Image   string // URL of its logo, "" without one
-	Details string // country, genre and codec
+	Details string // country, codec, bitrate and genres
 	Playing string // see playingState
 }
 
@@ -253,19 +257,28 @@ func newWebradiosView(st state.State) webradiosView {
 	}
 	v := webradiosView{Available: true}
 	for _, w := range st.Webradios {
-		wv := webradioView{
-			ID:      w.ID(),
-			Name:    cmp.Or(w.Name, streamHost(w.URL)),
-			URL:     w.URL,
-			Details: join(w.Country, w.Genre, w.Codec),
-		}
-		if webradios.IsWebURL(w.Image) {
-			wv.Image = w.Image
-		}
-		if pb := st.Playback; pb != nil && pb.URL == w.URL {
-			wv.Playing = playingState(pb, mpdplayer.SourceStream, "")
-		}
-		v.Webradios = append(v.Webradios, wv)
+		v.Webradios = append(v.Webradios, newWebradioView(w, st.Playback))
+	}
+	return v
+}
+
+func newWebradioView(w webradios.Webradio, pb *mpdplayer.Playback) webradioView {
+	quality := w.Codec
+	if w.Bitrate > 0 {
+		quality = strings.TrimSpace(fmt.Sprintf("%s %d", w.Codec, w.Bitrate))
+	}
+	v := webradioView{
+		ID:   w.ID(),
+		Name: cmp.Or(w.Name, streamHost(w.URL)),
+		URL:  w.URL,
+		// The genres last: a long list of them is cut
+		Details: join(w.Country, quality, w.Genre),
+	}
+	if webradios.IsWebURL(w.Image) {
+		v.Image = w.Image
+	}
+	if pb != nil && pb.URL == w.URL {
+		v.Playing = playingState(pb, mpdplayer.SourceStream, "")
 	}
 	return v
 }

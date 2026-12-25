@@ -4,11 +4,18 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
+	"slices"
 	"sync"
 )
 
 // Directories are the directories to search, by name.
 type Directories map[string]Directory
+
+// Names are the names of the directories, sorted.
+func (d Directories) Names() []string {
+	return slices.Sorted(maps.Keys(d))
+}
 
 // Search searches the webradios of directory. It fails with ErrUnknownDirectory
 // for one that is not there.

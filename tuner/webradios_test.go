@@ -240,6 +240,9 @@ func TestPlayStreamState(t *testing.T) {
 func TestSearchWebradios(t *testing.T) {
 	tu := newTestTuner(&fakeClient{}, &fakeMounter{})
 	tu.directories = webradios.Directories{"fake": fakeDirectory{}}
+	if got := tu.WebradioDirectories(); !reflect.DeepEqual(got, []string{"fake"}) {
+		t.Errorf("WebradioDirectories() = %q", got)
+	}
 	found, more, err := tu.SearchWebradios(t.Context(), "fake", webradios.Query{Name: "FIP"})
 	if err != nil || !more || len(found) != 1 || found[0].Name != "FIP" {
 		t.Errorf("SearchWebradios() = %+v, %v, %v", found, more, err)

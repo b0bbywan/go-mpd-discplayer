@@ -52,6 +52,12 @@ func (w Webradio) ID() string {
 	return fmt.Sprintf("%016x", h.Sum64())
 }
 
+// SameStation tells whether w and o are the same station. Their URLs may differ:
+// Radio Browser keeps the id of a station whose URL has changed.
+func (w Webradio) SameStation(o Webradio) bool {
+	return w.URL == o.URL || w.RadioBrowserUUID != "" && w.RadioBrowserUUID == o.RadioBrowserUUID
+}
+
 // Validate trims the fields of w and checks them, wrapping ErrInvalid. Each is
 // written on a line of the playlist, so none may hold a line break.
 func (w *Webradio) Validate() error {

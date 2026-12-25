@@ -16,9 +16,31 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
-type fakeTuner struct{ state.Store }
+type fakeTuner struct {
+	state.Store
+	directories []string
+	// found, values, more and err are what the search returns
+	found  []webradios.Webradio
+	values []webradios.FilterValue
+	more   bool
+	err    error
+	// directory and query are the ones of the last search
+	directory string
+	query     webradios.Query
+}
 
 func (f *fakeTuner) State() state.State { return f.Load() }
+
+func (f *fakeTuner) WebradioDirectories() []string { return f.directories }
+
+func (f *fakeTuner) SearchWebradios(_ context.Context, directory string, q webradios.Query) ([]webradios.Webradio, bool, error) {
+	f.directory, f.query = directory, q
+	return f.found, f.more, f.err
+}
+
+func (f *fakeTuner) WebradioFilterValues(context.Context, string, webradios.Filter, webradios.FilterQuery) ([]webradios.FilterValue, bool, error) {
+	return f.values, f.more, f.err
+}
 
 func newTestHandler(tuner Tuner) http.Handler {
 	mux := http.NewServeMux()
@@ -61,19 +83,29 @@ func TestPage(t *testing.T) {
 	}
 }
 
-// The stream form saves webradios once their playlist is known.
+// The page shows the list and the form of the webradios saved once their playlist
+// is known, else a form to play a stream only. It holds both, for ui.js to swap
+// them when the playlist is known later.
 func TestPageStreamForm(t *testing.T) {
 	tuner := &fakeTuner{}
 	h := newTestHandler(tuner)
-	body := get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
-	if !strings.Contains(body, `hx-post="player/stream/play"`) || strings.Contains(body, `name="name"`) {
-		t.Errorf("not the plain stream form without webradios:\n%s", body)
-	}
-	tuner.SetWebradios([]webradios.Webradio{})
-	body = get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
-	for _, want := range []string{`hx-post="player/webradios"`, `name="name"`, `name="image"`, `sse-swap="webradios"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("no %q in the page with webradios", want)
+	for _, known := range []bool{false, true} {
+		want := []string{"false"}
+		if known {
+			tuner.SetWebradios([]webradios.Webradio{})
+			want = []string{"true", "true"} // the list and its form
+		}
+		body := get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
+		if got := shownStates(body, "playlist"); !slices.Equal(got, want) {
+			t.Errorf("playlist known %t: shown = %q, want %q", known, got, want)
+		}
+		if got := strings.Contains(body, `id="saved-list"`); got != known {
+			t.Errorf("playlist known %t: list of the webradios in the page = %t", known, got)
+		}
+		for _, want := range []string{`hx-post="player/stream/play"`, `hx-post="player/webradios"`, `sse-swap="webradios"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("playlist known %t: no %q in the page", known, want)
+			}
 		}
 	}
 }

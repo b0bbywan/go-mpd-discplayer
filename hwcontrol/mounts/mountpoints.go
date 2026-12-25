@@ -173,15 +173,24 @@ func (m *MountManager) seekMountPointWithCacheFallback(device string) (string, e
 	return "", fmt.Errorf("failed to find %s in mount file and cache", device)
 }
 
-func newMounter(config *MountConfig, client *mpdplayer.ReconnectingMPDClient) (Mounter, error) {
-	switch config.Method {
-	case "symlink":
-		return newSymlinkFinder(config.MPDLibraryFolder, config.MPDUSBSubFolder), nil
-	case "mpd":
-		return newMpdFinder(client, config.MPDLibraryFolder)
+// CheckMethod fails unless method is a way to expose the devices to MPD.
+func CheckMethod(method string) error {
+	switch method {
+	case "symlink", "mpd":
+		return nil
 	default:
-		return nil, fmt.Errorf("unsupported mount type: %s", config.Method)
+		return fmt.Errorf("unsupported mount type: %s", method)
 	}
+}
+
+func newMounter(config *MountConfig, client *mpdplayer.ReconnectingMPDClient) (Mounter, error) {
+	if err := CheckMethod(config.Method); err != nil {
+		return nil, err
+	}
+	if config.Method == "symlink" {
+		return newSymlinkFinder(config.MPDLibraryFolder, config.MPDUSBSubFolder), nil
+	}
+	return newMpdFinder(client, config.MPDLibraryFolder)
 }
 
 func seekMountPoint(device string) (string, error) {

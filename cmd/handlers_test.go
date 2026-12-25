@@ -29,6 +29,9 @@ type fakeClient struct {
 	mounts   []mpdplayer.Mount
 	playback mpdplayer.Playback
 	queued   mpdplayer.QueuedDisc
+	// folders and foldersErr are what GetFolders returns
+	folders    mpdplayer.Folders
+	foldersErr error
 	// reading, when set, is told of each read of the playback, which then
 	// waits until it is closed
 	reading chan<- struct{}
@@ -93,6 +96,11 @@ func (c *fakeClient) QueuedDisc() (mpdplayer.QueuedDisc, error) {
 
 func (c *fakeClient) SongCover(uri string) ([]byte, error) {
 	return []byte("image"), c.record("SongCover", uri)
+}
+
+func (c *fakeClient) GetFolders(mpdplayer.Folders) (mpdplayer.Folders, error) {
+	_ = c.record("GetFolders", "")
+	return c.folders, c.foldersErr
 }
 
 // Watch returns at once, the tests calling the watch themselves.
@@ -170,7 +178,12 @@ func (m *fakeMounter) Unmount(*udev.Device) (string, error) {
 }
 
 func newTestPlayer(client *fakeClient, mounter *fakeMounter) *Player {
-	return &Player{Client: client, Mounter: mounter}
+	return &Player{
+		Client:     client,
+		Mounter:    mounter,
+		newCuer:    func(string) cueResolver { return nil },
+		newMounter: func(string) (deviceMounter, error) { return mounter, nil },
+	}
 }
 
 func newTestTuner(client *fakeClient, mounter *fakeMounter) *Tuner {

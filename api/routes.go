@@ -346,7 +346,7 @@ func writeError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	case errors.Is(err, mpdplayer.ErrUnknownMount), errors.Is(err, mpdplayer.ErrNoCover),
 		errors.Is(err, webradios.ErrUnknown), errors.Is(err, webradios.ErrNoFolder),
-		errors.Is(err, webradios.ErrUnknownDirectory):
+		errors.Is(err, webradios.ErrUnknownDirectory), errors.Is(err, webradios.ErrUnknownFilter):
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, webradios.ErrInvalid), errors.Is(err, errInvalidSearch):
 		http.Error(w, err.Error(), http.StatusBadRequest)

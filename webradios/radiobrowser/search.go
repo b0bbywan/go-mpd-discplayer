@@ -2,10 +2,6 @@ package radiobrowser
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"net/url"
 	"strconv"
 	"strings"
@@ -32,33 +28,11 @@ type station struct {
 
 // Search returns the webradios found by q, the ones known as broken left out.
 func (c *Client) Search(ctx context.Context, q webradios.Query) (found []webradios.Webradio, more bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
-	select {
-	case c.searches <- struct{}{}:
-		defer func() { <-c.searches }()
-	case <-ctx.Done():
-		return nil, false, fmt.Errorf("radio browser: %w: too many searches: %w", webradios.ErrUnavailable, ctx.Err())
-	}
-
-	err = c.get(ctx, "/json/stations/search", searchParams(q), func(r io.Reader) error {
-		var err error
-		found, more, err = readPage(r, q.Limit)
-		return err
-	})
-	if err != nil {
-		return nil, false, err
-	}
-	return found, more, nil
+	return getPage(ctx, c, "/json/stations/search", searchParams(q), q.Limit, station.webradio)
 }
 
 func searchParams(q webradios.Query) url.Values {
-	params := url.Values{
-		"hidebroken": {"true"},
-		"offset":     {strconv.Itoa(q.Offset)},
-		// No total is given: one more than the page tells whether others follow
-		"limit": {strconv.Itoa(q.Limit + 1)},
-	}
+	params := pageParams(q.Limit, q.Offset)
 	for key, value := range map[string]string{
 		"name": q.Name, "tag": q.Genre, "countrycode": q.CountryCode, "language": q.Language, "codec": q.Codec,
 	} {
@@ -80,34 +54,6 @@ func searchParams(q webradios.Query) url.Values {
 		params.Set("reverse", "true")
 	}
 	return params
-}
-
-// readPage reads the stations one at a time: most of their fields are dropped,
-// so the whole answer is never held in memory.
-func readPage(r io.Reader, limit int) (found []webradios.Webradio, more bool, err error) {
-	dec := json.NewDecoder(r)
-	if token, err := dec.Token(); err != nil {
-		return nil, false, fmt.Errorf("invalid answer: %w", err)
-	} else if token != json.Delim('[') {
-		return nil, false, errors.New("invalid answer: not a list")
-	}
-	for n := 0; dec.More(); n++ {
-		if n == limit {
-			return found, true, nil
-		}
-		var s station
-		if err := dec.Decode(&s); err != nil {
-			return nil, false, fmt.Errorf("invalid answer: %w", err)
-		}
-		if w, ok := s.webradio(); ok {
-			found = append(found, w)
-		}
-	}
-	// dec.More is false too for an answer cut short
-	if _, err := dec.Token(); err != nil {
-		return nil, false, fmt.Errorf("invalid answer: %w", err)
-	}
-	return found, false, nil
 }
 
 // webradio converts the station, false when it could not be saved: it has no name

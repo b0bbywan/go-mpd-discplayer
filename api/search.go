@@ -15,24 +15,50 @@ import (
 const (
 	defaultSearchLimit = 20
 	maxSearchLimit     = 100
+
+	// allCountries is more than there are: their list is always whole
+	allCountries = 300
 )
 
 // errInvalidSearch is returned for a search with a wrong parameter.
 var errInvalidSearch = errors.New("invalid search")
 
+// errUnknownParameter is returned for a parameter that is not one of the search:
+// a filter mistyped would otherwise answer with everything.
+var errUnknownParameter = errors.New("unknown parameter")
+
 var countryCodePattern = regexp.MustCompile(`^[A-Z]{2}$`)
 
-// searchResponse is a page of the webradios found. Each has the id it would be
-// saved with, and can be posted as is to save it. NextOffset is the offset of the
-// next page, null for the last one.
-type searchResponse struct {
-	Webradios  []webradioResponse `json:"webradios"`
-	Limit      int                `json:"limit"`
-	Offset     int                `json:"offset"`
-	NextOffset *int               `json:"next_offset"`
+// pageResponse is the place of a page. NextOffset is the offset of the next one,
+// null for the last one.
+type pageResponse struct {
+	Limit      int  `json:"limit"`
+	Offset     int  `json:"offset"`
+	NextOffset *int `json:"next_offset"`
 }
 
-func (s *Server) registerSearchRoute(p Player) {
+func newPageResponse(limit, offset int, more bool) pageResponse {
+	res := pageResponse{Limit: limit, Offset: offset}
+	if more {
+		next := offset + limit
+		res.NextOffset = &next
+	}
+	return res
+}
+
+// searchResponse is a page of the webradios found. Each has the id it would be
+// saved with, and can be posted as is to save it.
+type searchResponse struct {
+	Webradios []webradioResponse `json:"webradios"`
+	pageResponse
+}
+
+type filterValuesResponse struct {
+	Values []webradios.FilterValue `json:"values"`
+	pageResponse
+}
+
+func (s *Server) registerSearchRoutes(p Player) {
 	s.mux.HandleFunc(
 		"GET /webradios/{directory}",
 		func(w http.ResponseWriter, r *http.Request) {
@@ -46,28 +72,35 @@ func (s *Server) registerSearchRoute(p Player) {
 				writeError(w, err)
 				return
 			}
-			writeJSON(w, newSearchResponse(q, found, more))
+			writeJSON(w, searchResponse{newWebradiosResponse(found), newPageResponse(q.Limit, q.Offset, more)})
+		},
+	)
+	s.mux.HandleFunc(
+		"GET /webradios/{directory}/{filter}",
+		func(w http.ResponseWriter, r *http.Request) {
+			filter := webradios.Filter(r.PathValue("filter"))
+			q, err := parseFilterQuery(filter, r.URL.RawQuery)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			values, more, err := p.WebradioFilterValues(r.Context(), r.PathValue("directory"), filter, q)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			if values == nil {
+				values = []webradios.FilterValue{} // an empty list rather than null
+			}
+			writeJSON(w, filterValuesResponse{values, newPageResponse(q.Limit, q.Offset, more)})
 		},
 	)
 }
 
-// parseSearch reads the parameters of a search. An unknown one is refused: a
-// filter mistyped would otherwise answer with every webradio.
+// parseSearch reads the parameters of a search.
 func parseSearch(rawQuery string) (webradios.Query, error) {
 	q := webradios.Query{Order: webradios.OrderPopularity, Limit: defaultSearchLimit}
-	params, err := url.ParseQuery(rawQuery)
-	if err != nil {
-		return q, fmt.Errorf("%w: %w", errInvalidSearch, err)
-	}
-	for key, values := range params {
-		if len(values) > 1 {
-			return q, fmt.Errorf("%w: %s is given several times", errInvalidSearch, key)
-		}
-		value := strings.TrimSpace(values[0])
-		if value == "" {
-			continue // a field left empty in a form
-		}
-		var err error
+	err := parseParams(rawQuery, func(key, value string) (err error) {
 		switch key {
 		case "name":
 			q.Name = value
@@ -96,13 +129,59 @@ func parseSearch(rawQuery string) (webradios.Query, error) {
 		case "offset":
 			q.Offset, err = parseInt(value, 0, 0)
 		default:
-			err = errors.New("unknown parameter")
+			err = errUnknownParameter
 		}
-		if err != nil {
-			return q, fmt.Errorf("%w: %s: %w", errInvalidSearch, key, err)
+		return err
+	})
+	return q, err
+}
+
+// parseFilterQuery reads the parameters of the values of filter. The countries
+// have none.
+func parseFilterQuery(filter webradios.Filter, rawQuery string) (webradios.FilterQuery, error) {
+	q := webradios.FilterQuery{Limit: defaultSearchLimit}
+	if filter == webradios.FilterCountries {
+		q.Limit = allCountries
+	}
+	err := parseParams(rawQuery, func(key, value string) (err error) {
+		if filter == webradios.FilterCountries {
+			return errUnknownParameter
+		}
+		switch key {
+		case "name":
+			q.Name = value
+		case "limit":
+			q.Limit, err = parseInt(value, 1, maxSearchLimit)
+		case "offset":
+			q.Offset, err = parseInt(value, 0, 0)
+		default:
+			err = errUnknownParameter
+		}
+		return err
+	})
+	return q, err
+}
+
+// parseParams calls set with each parameter of rawQuery that has a value: a field
+// left empty in a form is sent too. It wraps errInvalidSearch.
+func parseParams(rawQuery string, set func(key, value string) error) error {
+	params, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errInvalidSearch, err)
+	}
+	for key, values := range params {
+		if len(values) > 1 {
+			return fmt.Errorf("%w: %s is given several times", errInvalidSearch, key)
+		}
+		value := strings.TrimSpace(values[0])
+		if value == "" {
+			continue
+		}
+		if err := set(key, value); err != nil {
+			return fmt.Errorf("%w: %s: %w", errInvalidSearch, key, err)
 		}
 	}
-	return q, nil
+	return nil
 }
 
 // maxSearchInt keeps the numbers, and an offset plus a limit, in an int of a
@@ -119,13 +198,4 @@ func parseInt(s string, low, high int) (int, error) {
 		return 0, fmt.Errorf("must be a number from %d to %d", low, high)
 	}
 	return n, nil
-}
-
-func newSearchResponse(q webradios.Query, found []webradios.Webradio, more bool) searchResponse {
-	res := searchResponse{Webradios: newWebradiosResponse(found), Limit: q.Limit, Offset: q.Offset}
-	if more {
-		next := q.Offset + q.Limit
-		res.NextOffset = &next
-	}
-	return res
 }

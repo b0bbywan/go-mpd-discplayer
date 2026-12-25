@@ -344,7 +344,7 @@ func BenchmarkReadPage(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, _, err := readPage(bytes.NewReader(body), 100); err != nil {
+		if _, _, err := readPage(bytes.NewReader(body), 100, station.webradio); err != nil {
 			b.Fatal(err)
 		}
 	}

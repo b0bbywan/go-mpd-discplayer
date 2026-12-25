@@ -4,6 +4,7 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 // pingInterval is how often an idle stream is written to, so that one whose
@@ -23,6 +25,12 @@ const pingInterval = 15 * time.Second
 type Player interface {
 	State() state.State
 	Subscribe() *state.Subscriber // the changes of State
+
+	WebradioDirectories() []string // the names of the directories to search
+
+	// As in api.Player
+	SearchWebradios(ctx context.Context, directory string, q webradios.Query) (found []webradios.Webradio, more bool, err error)
+	WebradioFilterValues(ctx context.Context, directory string, f webradios.Filter, q webradios.FilterQuery) (values []webradios.FilterValue, more bool, err error)
 }
 
 // Router is where the routes are registered, next to the ones of the web API.
@@ -44,6 +52,8 @@ func New(player Player) *UI {
 func (u *UI) RegisterRoutes(r Router) {
 	r.HandleFunc("GET /{$}", u.page)
 	r.HandleFunc("GET /events", u.events)
+	r.HandleFunc("GET /search/{directory}", u.search)
+	r.HandleFunc("GET /search/{directory}/{filter}", u.filterValues)
 	r.HandleFunc("GET /static/{name}", serveStatic)
 }
 
@@ -84,23 +94,34 @@ type pageView struct {
 	Base     string
 	Hostname string
 	Sections map[string]any // view of each section, by name
+
+	Directory string // of the webradios to search, "" without one
+	Filters   []searchFilter
 }
 
 func (u *UI) page(w http.ResponseWriter, r *http.Request) {
 	st := u.player.State()
-	view := pageView{Base: basePath(r), Sections: map[string]any{}}
+	view := pageView{Base: basePath(r), Sections: map[string]any{}, Filters: searchFilters}
 	view.Hostname, _ = os.Hostname()
+	if directories := u.player.WebradioDirectories(); len(directories) > 0 {
+		view.Directory = directories[0]
+	}
 	for _, s := range sections {
 		view.Sections[s.name] = s.view(st)
 	}
+	w.Header().Set("Cache-Control", "no-store")
+	render(w, "page", view)
+}
+
+// render answers with the template name.
+func render(w http.ResponseWriter, name string, view any) {
 	var buf bytes.Buffer
-	if err := templates.ExecuteTemplate(&buf, "page", view); err != nil {
-		log.Printf("[ui] failed to render the page: %v", err)
-		http.Error(w, "failed to render the page", http.StatusInternalServerError)
+	if err := templates.ExecuteTemplate(&buf, name, view); err != nil {
+		log.Printf("[ui] failed to render %s: %v", name, err)
+		http.Error(w, "failed to render "+name, http.StatusInternalServerError) // drops Cache-Control
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(buf.Bytes())
 }
 

@@ -1,5 +1,9 @@
 'use strict';
 
+// htmx binds the buttons it adds after this delay, and a click before is lost. It
+// is for CSS transitions, which the page has none of.
+htmx.config.defaultSettleDelay = 0;
+
 // ── Errors ──────────────────────────────────────────────────────────────────
 
 function showToast(message) {
@@ -35,6 +39,7 @@ function editWebradio(id, name, url, image) {
   prefilled = {name, url, image};
   for (const [field, value] of Object.entries(prefilled)) form.elements[field].value = value;
   setWebradioForm(form, id);
+  form.closest('details').open = true;
   form.elements.name.focus();
 }
 
@@ -56,7 +61,17 @@ function setWebradioForm(form, id) {
 function resetStreamForm(form) {
   form.reset();
   if (form.dataset.id) setWebradioForm(form, '');
+  // Only the form saving webradios folds
+  const fold = form.closest('details');
+  if (fold) fold.open = false;
 }
+
+// Folding the form gives an edit up, but keeps what is typed to add one
+document.getElementById('stream-fold')?.addEventListener('toggle', e => {
+  const form = document.getElementById('stream');
+  if (e.target.open) form.scrollIntoView({block: 'nearest'}); // under the page on a phone
+  else if (form.dataset.id) resetStreamForm(form);
+});
 
 document.addEventListener('click', e => {
   const edit = e.target.closest('[data-edit-webradio]');
@@ -75,6 +90,154 @@ document.addEventListener('htmx:afterRequest', e => {
   const form = e.target.closest('#stream');
   if (e.detail.successful && form) resetStreamForm(form);
 });
+
+// ── Webradio search ─────────────────────────────────────────────────────────
+
+// Without a directory to search, the page has no search form.
+const search = document.getElementById('search');
+const orders = ['popularity', 'bitrate', 'name'];
+const countryNames = new Intl.DisplayNames(navigator.languages, {type: 'region'});
+
+function searching() {
+  return [...new FormData(search)].some(([name, value]) => name !== 'order' && value.trim() !== '');
+}
+
+function showResults(shown) {
+  document.getElementById('results').hidden = !shown;
+  document.getElementById('saved').hidden = shown;
+}
+
+// setFilter searches with the value of a filter, '' for none.
+function setFilter(filter, value, name) {
+  const {param, label} = filter.dataset;
+  const chip = filter.querySelector('summary');
+  search.elements[param].value = value;
+  chip.title = value ? `${label}: ${name}` : label;
+  chip.setAttribute('aria-label', chip.title);
+  chip.querySelector('.value').textContent = value;
+  filter.classList.toggle('on', value !== '');
+  filter.querySelector('[data-clear]').hidden = value === '';
+  filter.open = false;
+  chip.focus(); // the button clicked is folded with its list
+
+  const count = document.getElementById('filters-count');
+  count.textContent = document.querySelectorAll('.filter.on').length;
+  count.hidden = count.textContent === '0';
+  search.requestSubmit();
+}
+
+// Accents are left out: "bre" finds Brésil.
+function foldText(text) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+// The countries are listed whole, with their code: they are translated here, and
+// found by their code or their name, in the language of the browser or English.
+function translateCountries(filter) {
+  for (const option of filter.querySelectorAll('.option')) {
+    const name = option.querySelector('.name');
+    const code = option.dataset.value;
+    const translated = countryNames.of(code);
+    option.dataset.text = foldText(`${code} ${name.textContent} ${translated}`);
+    if (translated !== code) name.textContent = translated;
+  }
+}
+
+function filterCountries(filter) {
+  const text = foldText(filter.querySelector('input').value.trim());
+  for (const option of filter.querySelectorAll('.option')) {
+    option.parentElement.hidden = !option.dataset.text.includes(text);
+  }
+}
+
+// The stars follow the webradios saved, from here or by another client.
+function updateStars() {
+  const saved = new Set([...document.querySelectorAll('[data-edit-webradio]')].map(el => el.dataset.editWebradio));
+  for (const star of document.querySelectorAll('.star')) {
+    star.setAttribute('aria-pressed', String(saved.has(star.dataset.id)));
+  }
+}
+
+function closeFilters() {
+  for (const filter of document.querySelectorAll('.filter[open]')) filter.open = false;
+}
+
+if (search) {
+  document.addEventListener('click', e => {
+    const filter = e.target.closest('.filter');
+    if (!filter) closeFilters();
+
+    const option = e.target.closest('.option');
+    if (option) {
+      const picked = option.getAttribute('aria-pressed') === 'true';
+      setFilter(filter, picked ? '' : option.dataset.value, option.querySelector('.name').textContent);
+    }
+    if (e.target.closest('[data-clear]')) setFilter(filter, '');
+
+    const toggle = e.target.closest('#filters-toggle');
+    if (toggle) {
+      const filters = document.getElementById('filters');
+      filters.hidden = !filters.hidden;
+      toggle.setAttribute('aria-expanded', String(!filters.hidden));
+    }
+
+    const order = e.target.closest('#order');
+    if (order) {
+      const next = orders[(orders.indexOf(order.dataset.order) + 1) % orders.length];
+      order.dataset.order = search.elements.order.value = next;
+      order.title = `Sorted by ${next}`;
+      order.setAttribute('aria-label', order.title);
+      search.requestSubmit();
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    const filter = document.querySelector('.filter[open]');
+    if (e.key !== 'Escape' || !filter) return;
+    filter.open = false;
+    filter.querySelector('summary').focus();
+  });
+
+  for (const filter of document.querySelectorAll('.filter')) {
+    // Its list is asked again when it opens, whole
+    filter.addEventListener('toggle', () => { if (filter.open) filter.querySelector('input').value = ''; });
+    if (filter.dataset.param === 'countrycode') filter.addEventListener('input', () => filterCountries(filter));
+  }
+
+  document.addEventListener('htmx:configRequest', e => {
+    if (e.target === search && !searching()) {
+      e.preventDefault();
+      showResults(false);
+    }
+    // The star of a webradio saved removes it
+    if (e.target.matches('.star[aria-pressed="true"]')) {
+      e.detail.verb = 'delete';
+      e.detail.path = `player/webradios/${e.target.dataset.id}`;
+      e.detail.parameters = {};
+      e.detail.useUrlParams = true;
+    }
+  });
+
+  document.addEventListener('htmx:afterRequest', e => {
+    if (!e.detail.successful) return;
+    if (e.target === search) showResults(true);
+    // A list replaced starts at its top, at once: the page after it would else be
+    // asked too. The target of a next page is not a list.
+    if (e.detail.target.matches('#results ul, .options')) e.detail.target.scrollTop = 0;
+    // A page of its values
+    const filter = e.target.closest('.filter');
+    if (!filter) return;
+    const {param} = filter.dataset;
+    for (const option of filter.querySelectorAll('.option')) {
+      option.setAttribute('aria-pressed', String(option.dataset.value === search.elements[param].value));
+    }
+    if (param === 'countrycode') translateCountries(filter);
+  });
+
+  document.addEventListener('htmx:sseMessage', e => {
+    if (e.detail.type === 'webradios') updateStars();
+  });
+}
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
 

@@ -8,6 +8,11 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
+// WebradioDirectories are the names of the directories to search, sorted.
+func (t *Tuner) WebradioDirectories() []string {
+	return t.player.WebradioDirectories()
+}
+
 // SearchWebradios searches the webradios of directory.
 func (t *Tuner) SearchWebradios(ctx context.Context, directory string, q webradios.Query) (found []webradios.Webradio, more bool, err error) {
 	return t.player.SearchWebradios(ctx, directory, q)

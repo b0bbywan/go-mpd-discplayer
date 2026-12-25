@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"sync"
 
@@ -142,6 +143,11 @@ func (p *Player) WriteWebradios(list []webradios.Webradio) error {
 		return webradios.ErrNoFolder
 	}
 	return p.webradios.Write(list)
+}
+
+// WebradioDirectories are the names of the directories to search, sorted.
+func (p *Player) WebradioDirectories() []string {
+	return slices.Sorted(maps.Keys(p.directories))
 }
 
 // SearchWebradios searches the webradios of directory. It fails with

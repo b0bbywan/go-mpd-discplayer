@@ -51,14 +51,23 @@
     {{- $webradios := .Sections.webradios.Available}}
     <section id="webradios" class="card" role="tabpanel" aria-labelledby="webradios-title">
       <h2 id="webradios-title"><span role="img" aria-label="Webradios" title="Webradios">{{template "icon-source" "radio"}}</span></h2>
-      {{- if $webradios}}
-      <div sse-swap="webradios" hx-swap="morph:innerHTML">
-        {{template "webradios" .Sections.webradios}}
-      </div>
+      {{- if .Directory}}
+      {{template "search" .}}
+      <div id="results" class="scroll" hidden><ul></ul></div>
       {{- end}}
 
-      {{/* Not a section of the stream: a change must not touch what is typed */ -}}
+      {{/* What a search hides */ -}}
+      <div id="saved">
       {{- if $webradios}}
+      <div class="scroll">
+        <div sse-swap="webradios" hx-swap="morph:innerHTML">
+          {{template "webradios" .Sections.webradios}}
+        </div>
+      </div>
+
+      {{/* Not a section of the stream: a change must not touch what is typed */ -}}
+      <details id="stream-fold">
+      <summary class="button" aria-label="Add a stream by URL" title="Add a stream by URL">{{template "icon-plus"}}{{template "icon-link"}}</summary>
       <form id="stream" class="webradio-form" hx-post="player/webradios" hx-ext="json-enc" hx-swap="none" hx-disabled-elt="find button">
         <div class="inbox">
           {{template "icon-tag"}}
@@ -83,6 +92,7 @@
           <button type="button" class="button danger" id="stream-remove" hx-delete="player/webradios" aria-label="Remove" title="Remove">{{template "icon-trash"}}</button>
         </div>
       </form>
+      </details>
       {{- else}}
       <form id="stream" hx-post="player/stream/play" hx-ext="json-enc" hx-swap="none" hx-disabled-elt="find button">
         <div class="field">
@@ -95,6 +105,7 @@
         </div>
       </form>
       {{- end}}
+      </div>
     </section>
   </div>
 </main>

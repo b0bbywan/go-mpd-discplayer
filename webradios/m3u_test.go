@@ -139,3 +139,23 @@ func TestFile(t *testing.T) {
 		t.Errorf("files = %v, want the playlist alone", names)
 	}
 }
+
+func TestFileWithoutFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "playlists")
+	list := []Webradio{{URL: "https://radio.example/live", Name: "Radio"}}
+	f := NewFile(dir)
+	if err := f.Write(list); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.Read(); err != nil || !reflect.DeepEqual(got, list) {
+		t.Errorf("Read() = %v, %v, want %v", got, err, list)
+	}
+
+	missing := filepath.Join(t.TempDir(), "missing")
+	if err := NewFile(filepath.Join(missing, "playlists")).Write(list); err == nil {
+		t.Error("Write() error = nil without the parent of the folder")
+	}
+	if _, err := os.Stat(missing); err == nil {
+		t.Error("the parent of the folder is created")
+	}
+}

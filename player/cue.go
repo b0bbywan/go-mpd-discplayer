@@ -1,4 +1,4 @@
-package cmd
+package player
 
 import (
 	"fmt"
@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/b0bbywan/go-disc-cuer/config"
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-disc-cuer/types"
 	"github.com/b0bbywan/go-disc-cuer/utils"
@@ -20,6 +21,11 @@ import (
 type cueCache struct {
 	*cue.Generator
 	location string
+}
+
+// NewCuer returns the Cuer of go-disc-cuer with cfg.
+func NewCuer(cfg *config.Config) Cuer {
+	return cueCache{Generator: cue.New(cfg), location: cfg.CacheLocation}
 }
 
 func (c cueCache) Cached(id string) (*types.DiscInfo, error) {
@@ -40,10 +46,10 @@ var errNoCueCache = fmt.Errorf("no cue cache: %w", fs.ErrNotExist)
 // DiscCover returns the path of the cached cover of the disc id. The error
 // wraps fs.ErrNotExist when there is none.
 func (p *Player) DiscCover(id string) (string, error) {
-	if p.Cuer == nil {
+	if p.cuer == nil {
 		return "", errNoCueCache
 	}
-	path := p.Cuer.CoverPath(id)
+	path := p.cuer.CoverPath(id)
 	if _, err := os.Stat(path); err != nil {
 		return "", fmt.Errorf("cover of %s: %w", id, err)
 	}
@@ -67,25 +73,25 @@ func (p *Player) CoverModTime(id string) time.Time {
 // CachedDisc reads the metadata of the cached sheet of the disc id, without
 // reading the drive.
 func (p *Player) CachedDisc(id string) (*types.DiscInfo, error) {
-	if p.Cuer == nil {
+	if p.cuer == nil {
 		return nil, errNoCueCache
 	}
-	return p.Cuer.Cached(id)
+	return p.cuer.Cached(id)
 }
 
 // QueuedDisc reads the disc in the queue of MPD.
 func (p *Player) QueuedDisc() (mpdplayer.QueuedDisc, error) {
-	return p.Client.QueuedDisc()
+	return p.client.QueuedDisc()
 }
 
 // QueuedDiscID is the id of the disc whose cached sheet MPD loaded qd from, ""
 // when it is unknown or not a sheet of the cache.
 func (p *Player) QueuedDiscID(qd mpdplayer.QueuedDisc) string {
-	if p.Cuer == nil || qd.CuePath == "" {
+	if p.cuer == nil || qd.CuePath == "" {
 		return ""
 	}
 	id := filepath.Base(filepath.Dir(qd.CuePath))
-	if !slices.Contains(p.Client.CueURIs(p.Cuer.CuePath(id)), qd.CuePath) {
+	if !slices.Contains(p.client.CueURIs(p.cuer.CuePath(id)), qd.CuePath) {
 		return ""
 	}
 	return id

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+
+	"github.com/b0bbywan/go-mpd-discplayer/player"
 )
 
 // CLI action names, the commands typed after the program name.
@@ -37,38 +39,38 @@ type Action struct {
 	URL    string
 }
 
-// ExecuteAction runs a CLI action, writing its output, if any, to out.
-func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action Action) error {
+// ExecuteAction runs a CLI action with p, writing its output, if any, to out.
+func ExecuteAction(ctx context.Context, p *player.Player, out io.Writer, action Action) error {
 	switch action.Name {
 	case ActionDiscPlay:
-		if err := player.SetupFolders(); err != nil {
+		if err := p.SetupFolders(); err != nil {
 			return err
 		}
-		return player.PlayDisc(ctx, action.Device)
+		return p.PlayDisc(ctx, action.Device)
 	case ActionDiscStop:
-		return player.StopDisc()
+		return p.StopDisc()
 	case ActionDiscClear:
-		return player.ClearDisc()
+		return p.ClearDisc()
 	case ActionDiscEject:
-		return player.EjectDisc(action.Device)
+		return p.EjectDisc(action.Device)
 	case ActionMountList:
-		return player.printMounts(out)
+		return printMounts(p, out)
 	case ActionMountPlay, ActionMountStop, ActionMountClear, ActionMountEject:
-		return player.executeMountAction(ctx, action)
+		return executeMountAction(ctx, p, action)
 	case ActionStreamPlay:
-		return player.PlayStream(action.URL)
+		return p.PlayStream(action.URL)
 	case ActionPlay:
-		return player.Play()
+		return p.Play()
 	case ActionPause:
-		return player.Pause()
+		return p.Pause()
 	case ActionNext:
-		return player.Next()
+		return p.Next()
 	case ActionPrevious:
-		return player.Previous()
+		return p.Previous()
 	case ActionStop:
-		return player.Stop()
+		return p.Stop()
 	case ActionStatus:
-		return player.printStatus(out)
+		return printStatus(p, out)
 	default:
 		return fmt.Errorf("unknown action: %s", action.Name)
 	}
@@ -76,26 +78,26 @@ func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action A
 
 // executeMountAction runs an action on a USB storage, once MPD has told it is
 // mounted.
-func (player *Player) executeMountAction(ctx context.Context, action Action) error {
-	if err := player.CheckMount(action.Mount); err != nil {
+func executeMountAction(ctx context.Context, p *player.Player, action Action) error {
+	if err := p.CheckMount(action.Mount); err != nil {
 		return err
 	}
 	switch action.Name {
 	case ActionMountPlay:
-		return player.PlayMount(ctx, action.Mount)
+		return p.PlayMount(ctx, action.Mount)
 	case ActionMountStop:
-		return player.StopMount(action.Mount)
+		return p.StopMount(action.Mount)
 	case ActionMountClear:
-		return player.ClearMount(action.Mount)
+		return p.ClearMount(action.Mount)
 	default:
-		return player.EjectMount(action.Mount)
+		return p.EjectMount(action.Mount)
 	}
 }
 
 // printMounts writes the USB storages mounted in MPD, one per line: the
 // name, then the storage.
-func (player *Player) printMounts(out io.Writer) error {
-	mounts, err := player.Mounts()
+func printMounts(p *player.Player, out io.Writer) error {
+	mounts, err := p.Mounts()
 	if err != nil {
 		return err
 	}
@@ -110,8 +112,8 @@ func (player *Player) printMounts(out io.Writer) error {
 // printStatus writes the playback state, one "key: value" per line with the
 // keys of GET /player/status, leaving out what is missing, then one
 // "mounts: name<TAB>storage" line per USB storage mounted in MPD.
-func (player *Player) printStatus(out io.Writer) error {
-	st, err := player.Status()
+func printStatus(p *player.Player, out io.Writer) error {
+	st, err := p.Status()
 	if err != nil {
 		return err
 	}

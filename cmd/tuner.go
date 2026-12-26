@@ -12,6 +12,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
+	"github.com/b0bbywan/go-mpd-discplayer/player"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
@@ -36,7 +37,7 @@ type Tuner struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
-	player   *Player
+	player   *player.Player
 	handlers []Handler
 	store    state.Store
 	discFile state.DiscFile // "" without a runtime directory, a restart then reads the TOC again
@@ -77,11 +78,11 @@ var errNotReady = fmt.Errorf("%w: no connection to MPD yet", mpdplayer.ErrMPD)
 // the Player without the Tuner seeing it.
 var _ api.Player = (*Tuner)(nil)
 
-// NewTuner returns the Tuner driving player until ctx is done, keeping the disc
+// NewTuner returns the Tuner driving p until ctx is done, keeping the disc
 // across restarts in discFile, unless it is "".
-func NewTuner(ctx context.Context, player *Player, discFile state.DiscFile) *Tuner {
+func NewTuner(ctx context.Context, p *player.Player, discFile state.DiscFile) *Tuner {
 	ctx, cancel := context.WithCancel(ctx)
-	t := &Tuner{ctx: ctx, cancel: cancel, player: player, discFile: discFile, ready: make(chan struct{})}
+	t := &Tuner{ctx: ctx, cancel: cancel, player: p, discFile: discFile, ready: make(chan struct{})}
 	t.newDiscHandler()
 	t.newUSBHandler()
 	return t
@@ -322,7 +323,7 @@ var errMountsUnknown = fmt.Errorf("%w: mounts unknown, no connection to MPD", mp
 // tell.
 func (t *Tuner) checkMount(name string) error {
 	st := t.State()
-	err := FindMount(st.Mounts, name)
+	err := player.FindMount(st.Mounts, name)
 	if err != nil && st.Playback == nil {
 		return errMountsUnknown
 	}
@@ -399,7 +400,7 @@ func (t *Tuner) PlayDisc(drive string) error {
 	if !t.isReady() {
 		return errNotReady
 	}
-	drive, err := AudioDiscDrive(drive)
+	drive, err := player.AudioDiscDrive(drive)
 	if err != nil {
 		return err
 	}
@@ -410,7 +411,7 @@ func (t *Tuner) PlayDisc(drive string) error {
 // ejects it. An empty drive stands for the drive holding a disc, or the only
 // drive when empty.
 func (t *Tuner) EjectDisc(drive string) error {
-	drive, err := EjectDrive(drive)
+	drive, err := player.EjectDrive(drive)
 	if err != nil {
 		return err
 	}

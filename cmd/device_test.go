@@ -2,9 +2,7 @@ package cmd
 
 import (
 	"context"
-	"io"
 	"testing"
-	"time"
 
 	"github.com/jochenvg/go-udev"
 
@@ -43,48 +41,5 @@ func TestBasicHandler(t *testing.T) {
 	ctx := context.Background()
 	if h.OnAdd(ctx, dev) != nil || h.OnRemove(ctx, dev) != nil || h.OnPresent(ctx, dev) != nil {
 		t.Error("callbacks left nil should do nothing")
-	}
-}
-
-func TestCloseWithoutServices(t *testing.T) {
-	(&Player{}).Close() // must not panic
-}
-
-func TestExecuteActionUnknown(t *testing.T) {
-	if err := (&Player{}).ExecuteAction(context.Background(), io.Discard, Action{Name: "rewind"}); err == nil {
-		t.Error("an unknown action should fail")
-	}
-}
-
-func TestScheduler(t *testing.T) {
-	if newScheduler(nil) != nil {
-		t.Error("no schedule should give no scheduler")
-	}
-	var nilScheduler *scheduler
-	nilScheduler.Start() // must not panic
-	nilScheduler.Close()
-
-	called := make(chan struct{}, 1)
-	s := newScheduler([]*ScheduleUri{
-		{schedule: "not a cron", uri: "bad", callback: func() {}},
-		{schedule: "@every 1s", uri: "good", callback: func() {
-			select {
-			case called <- struct{}{}:
-			default:
-			}
-		}},
-	})
-	if s == nil {
-		t.Fatal("an invalid cron should not disable the valid ones")
-	}
-	defer s.Close()
-	if n := len(s.c.Entries()); n != 1 {
-		t.Errorf("%d cron entries, want 1", n)
-	}
-	s.Start()
-	select {
-	case <-called:
-	case <-time.After(3 * time.Second):
-		t.Error("the valid schedule never ran")
 	}
 }

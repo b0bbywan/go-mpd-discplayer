@@ -404,7 +404,7 @@ func clearQueue(client *mpd.Client) error {
 
 // loadCDDATracks adds individual CDDA tracks to the MPD playlist based on the track count.
 func loadCDDATracks(client *mpd.Client, device string) error {
-	trackCount, err := getTrackCount(device)
+	trackCount, err := TrackCount(device)
 	if err != nil {
 		return fmt.Errorf("failed to get track count: %w", err)
 	}

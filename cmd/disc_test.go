@@ -15,7 +15,9 @@ import (
 	"github.com/b0bbywan/go-disc-cuer/types"
 
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
+	"github.com/b0bbywan/go-mpd-discplayer/internal/playertest"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
+	"github.com/b0bbywan/go-mpd-discplayer/player"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
 
@@ -48,13 +50,15 @@ var readyDisc = &state.Disc{
 var unknownDisc = &state.Disc{Device: testDrive, Status: state.Ready, Tracks: []string{"", "", ""}}
 
 // newDiscTestTuner returns a tuner with cuer and a disc file in a temporary
-// directory.
-func newDiscTestTuner(t *testing.T, client *fakeClient, cuer *fakeCuer) *Tuner {
+// directory. opts change the config of its player.
+func newDiscTestTuner(t *testing.T, client *fakeClient, cuer *fakeCuer, opts ...func(*player.Config)) *Tuner {
 	t.Helper()
-	tu := newTestTuner(client, &fakeMounter{})
-	tu.player.Cuer = cuer
-	tu.discFile = state.DiscFile(filepath.Join(t.TempDir(), "disc.json"))
-	return tu
+	return newReadyTuner(playertest.New(client, cuer, &fakeMounter{}, opts...), testDiscFile(t))
+}
+
+func testDiscFile(t *testing.T) state.DiscFile {
+	t.Helper()
+	return state.DiscFile(filepath.Join(t.TempDir(), "disc.json"))
 }
 
 // assertDiscFile checks the disc file holds want, or is missing for nil.
@@ -91,11 +95,11 @@ func assertDisc(t *testing.T, tu *Tuner, want *state.Disc) {
 // assertCalls checks the client calls, none standing for an empty list.
 func assertCalls(t *testing.T, client *fakeClient, want ...string) {
 	t.Helper()
-	if len(client.calls) == 0 && len(want) == 0 {
+	if len(client.Calls) == 0 && len(want) == 0 {
 		return
 	}
-	if !reflect.DeepEqual(client.calls, want) {
-		t.Errorf("client calls = %v, want %v", client.calls, want)
+	if !reflect.DeepEqual(client.Calls, want) {
+		t.Errorf("client calls = %v, want %v", client.Calls, want)
 	}
 }
 
@@ -110,26 +114,26 @@ func TestPlayDiscKeepsDisc(t *testing.T) {
 		wantCall []string
 		wantErr  error
 	}{
-		{"known", &fakeCuer{res: testResult}, testDrive, "", readyDisc, savedDisc,
+		{"known", &fakeCuer{Res: testResult}, testDrive, "", readyDisc, savedDisc,
 			[]string{"StartDiscPlayback /dev/sr1 /cache/9c0bf40c/playlist.cue"}, nil},
 		// The file of a previous disc never stands for this one
-		{"unknown", &fakeCuer{err: errFake}, testDrive, "", unknownDisc, nil,
+		{"unknown", &fakeCuer{Err: errFake}, testDrive, "", unknownDisc, nil,
 			[]string{"StartDiscPlayback /dev/sr1"}, nil},
 		// The disc is in the drive all the same
-		{"playback error", &fakeCuer{res: testResult}, testDrive, "StartDiscPlayback", readyDisc, savedDisc,
+		{"playback error", &fakeCuer{Res: testResult}, testDrive, "StartDiscPlayback", readyDisc, savedDisc,
 			[]string{"StartDiscPlayback /dev/sr1 /cache/9c0bf40c/playlist.cue"}, errFake},
 		// No TOC: nothing to play, the disc of the state and its file stay
-		{"empty drive", &fakeCuer{err: errFake}, emptyDrive, "", unknownDisc, &state.SavedDisc{ID: "old", Device: testDrive}, nil, detect.ErrNoDisc},
+		{"empty drive", &fakeCuer{Err: errFake}, playertest.EmptyDrive, "", unknownDisc, &state.SavedDisc{ID: "old", Device: testDrive}, nil, detect.ErrNoDisc},
 	}
 	for _, tt := range tests {
 		// The disc event and the API action keep the disc alike
 		for _, via := range []string{"insert", "api"} {
 			t.Run(tt.name+"_"+via, func(t *testing.T) {
-				client := &fakeClient{fail: map[string]bool{tt.fail: true}}
+				client := &fakeClient{Fail: map[string]bool{tt.fail: true}}
 				tu := newDiscTestTuner(t, client, tt.cuer)
 				tu.store.SetDisc(unknownDisc)
 				seedDiscFile(t, tu, state.SavedDisc{ID: "old", Device: testDrive})
-				tt.cuer.onResolve = func() {
+				tt.cuer.OnResolve = func() {
 					assertDisc(t, tu, &state.Disc{Device: tt.drive, Status: state.Resolving})
 				}
 
@@ -150,15 +154,14 @@ func TestPlayDiscKeepsDisc(t *testing.T) {
 	}
 }
 
-// noTrackCount fails the test when the TOC is read.
-func noTrackCount(t *testing.T) {
-	t.Helper()
-	prev := readTrackCount
-	readTrackCount = func(drive string) (int, error) {
-		t.Errorf("TOC of %s read", drive)
-		return 0, errFake
+// noTrackCount fails the test when the player reads a TOC.
+func noTrackCount(t *testing.T) func(*player.Config) {
+	return func(cfg *player.Config) {
+		cfg.TrackCount = func(drive string) (int, error) {
+			t.Errorf("TOC of %s read", drive)
+			return 0, errFake
+		}
 	}
-	t.Cleanup(func() { readTrackCount = prev })
 }
 
 // canceledCuer returns a cuer whose context ends while it resolves the disc.
@@ -166,7 +169,7 @@ func canceledCuer(t *testing.T) (context.Context, *fakeCuer) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	return ctx, &fakeCuer{err: context.Canceled, onResolve: cancel}
+	return ctx, &fakeCuer{Err: context.Canceled, OnResolve: cancel}
 }
 
 // The disc of the state and its file are left for the next start, and nothing
@@ -174,10 +177,9 @@ func canceledCuer(t *testing.T) (context.Context, *fakeCuer) {
 func TestPlayDiscCanceled(t *testing.T) {
 	for _, via := range []string{"insert", "api"} {
 		t.Run(via, func(t *testing.T) {
-			noTrackCount(t)
 			ctx, cuer := canceledCuer(t)
 			client := &fakeClient{}
-			tu := newDiscTestTuner(t, client, cuer)
+			tu := newDiscTestTuner(t, client, cuer, noTrackCount(t))
 			tu.ctx = ctx
 			tu.store.SetDisc(readyDisc)
 			seedDiscFile(t, tu, *savedDisc)
@@ -199,9 +201,8 @@ func TestPlayDiscCanceled(t *testing.T) {
 }
 
 func TestPresentDiscCanceled(t *testing.T) {
-	noTrackCount(t)
 	ctx, cuer := canceledCuer(t)
-	tu := newDiscTestTuner(t, &fakeClient{}, cuer)
+	tu := newDiscTestTuner(t, &fakeClient{}, cuer, noTrackCount(t))
 	seedDiscFile(t, tu, *savedDisc)
 
 	if err := tu.presentDisc(ctx, testDrive); !errors.Is(err, context.Canceled) {
@@ -218,19 +219,17 @@ func TestPlayDiscCanceledOnceResolved(t *testing.T) {
 		t.Run(fmt.Sprintf("known=%t", known), func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			cuer := &fakeCuer{err: errFake}
+			cuer := &fakeCuer{Err: errFake}
 			if known {
-				cuer = &fakeCuer{res: testResult, onResolve: cancel}
+				cuer = &fakeCuer{Res: testResult, OnResolve: cancel}
 			}
-			prev := readTrackCount
-			readTrackCount = func(string) (int, error) {
-				cancel()
-				return 3, nil
-			}
-			t.Cleanup(func() { readTrackCount = prev })
 			client := &fakeClient{}
-			tu := newTestTuner(client, &fakeMounter{})
-			tu.player.Cuer = cuer
+			tu := newDiscTestTuner(t, client, cuer, func(cfg *player.Config) {
+				cfg.TrackCount = func(string) (int, error) {
+					cancel()
+					return 3, nil
+				}
+			})
 			tu.store.SetDisc(readyDisc)
 
 			if err := tu.playDisc(ctx, testDrive); !errors.Is(err, context.Canceled) {
@@ -435,9 +434,9 @@ func TestPresentDisc(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &fakeClient{playback: tt.playback, queued: tt.queued,
-				fail: map[string]bool{"Playback": tt.failStatus, "QueuedDisc": tt.failQueue}}
-			cuer := &fakeCuer{res: testResult, info: testInfo, cachedErr: tt.cachedErr}
+			client := &fakeClient{Current: tt.playback, Queued: tt.queued,
+				Fail: map[string]bool{"Playback": tt.failStatus, "QueuedDisc": tt.failQueue}}
+			cuer := &fakeCuer{Res: testResult, Info: testInfo, CachedErr: tt.cachedErr}
 			tu := newDiscTestTuner(t, client, cuer)
 			if tt.saved != nil {
 				seedDiscFile(t, tu, *tt.saved)
@@ -448,8 +447,8 @@ func TestPresentDisc(t *testing.T) {
 			}
 			assertDisc(t, tu, tt.wantDisc)
 			assertDiscFile(t, tu, tt.wantFile)
-			if !reflect.DeepEqual(cuer.calls, tt.wantCuer) {
-				t.Errorf("cuer calls = %v, want %v", cuer.calls, tt.wantCuer)
+			if !reflect.DeepEqual(cuer.Calls, tt.wantCuer) {
+				t.Errorf("cuer calls = %v, want %v", cuer.Calls, tt.wantCuer)
 			}
 			// Playback never starts at startup
 			assertCalls(t, client, tt.wantClient...)
@@ -459,9 +458,9 @@ func TestPresentDisc(t *testing.T) {
 
 // writeCover writes the cover of the disc id in the cache of cuer, modified
 // at modTime.
-func writeCover(t *testing.T, cuer *fakeCuer, id string, modTime time.Time) string {
+func writeCover(t *testing.T, cuer *fakeCuer, id string, modTime time.Time) {
 	t.Helper()
-	cuer.cacheDir = t.TempDir()
+	cuer.CacheDir = t.TempDir()
 	cover := cuer.CoverPath(id)
 	if err := os.MkdirAll(filepath.Dir(cover), 0o755); err != nil {
 		t.Fatal(err)
@@ -472,12 +471,11 @@ func writeCover(t *testing.T, cuer *fakeCuer, id string, modTime time.Time) stri
 	if err := os.Chtimes(cover, modTime, modTime); err != nil {
 		t.Fatal(err)
 	}
-	return cover
 }
 
 func TestKeepDiscCover(t *testing.T) {
 	modTime := time.Date(2026, 10, 24, 17, 46, 2, 0, time.UTC)
-	cuer := &fakeCuer{res: testResult}
+	cuer := &fakeCuer{Res: testResult}
 	writeCover(t, cuer, "9c0bf40c", modTime)
 	tu := newDiscTestTuner(t, &fakeClient{}, cuer)
 
@@ -493,30 +491,11 @@ func TestKeepDiscCover(t *testing.T) {
 	}
 
 	// Unknown disc: no id, no cover
-	cuer.res, cuer.err = nil, errFake
+	cuer.Res, cuer.Err = nil, errFake
 	if err := tu.playDisc(context.Background(), testDrive); err != nil {
 		t.Fatal(err)
 	}
 	if got := tu.State().Disc.CoverModTime; !got.IsZero() {
 		t.Errorf("CoverModTime of an unknown disc = %v, want none", got)
-	}
-}
-
-func TestDiscCover(t *testing.T) {
-	cuer := &fakeCuer{}
-	cover := writeCover(t, cuer, "9c0bf40c", time.Now())
-	p := newTestPlayer(&fakeClient{}, &fakeMounter{})
-	p.Cuer = cuer
-
-	got, err := p.DiscCover("9c0bf40c")
-	if err != nil || got != cover {
-		t.Errorf("DiscCover() = %q, %v, want %q", got, err, cover)
-	}
-	if _, err := p.DiscCover("00000000"); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("DiscCover() of a disc without cover error = %v, want fs.ErrNotExist", err)
-	}
-	p.Cuer = nil
-	if _, err := p.DiscCover("9c0bf40c"); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("DiscCover() without cue cache error = %v, want fs.ErrNotExist", err)
 	}
 }

@@ -44,7 +44,10 @@ type Client struct {
 	lookedUp time.Time
 }
 
-var _ webradios.Directory = (*Client)(nil)
+var (
+	_ webradios.Directory    = (*Client)(nil)
+	_ webradios.PlayReporter = (*Client)(nil)
+)
 
 // New returns a client telling the servers it is userAgent, as "name/version".
 func New(userAgent string) *Client {

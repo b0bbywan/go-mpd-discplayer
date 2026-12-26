@@ -1,3 +1,4 @@
+// Package cmd schedules the daemon and runs the actions of the CLI.
 package cmd
 
 import (

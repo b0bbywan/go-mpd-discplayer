@@ -1,4 +1,4 @@
-package cmd
+package tuner
 
 import (
 	"context"
@@ -22,7 +22,7 @@ var errFake = playertest.ErrFake
 
 // newReadyTuner is a tuner of p MPD has already answered.
 func newReadyTuner(p *player.Player, discFile state.DiscFile) *Tuner {
-	tu := NewTuner(context.Background(), p, discFile)
+	tu := New(context.Background(), p, discFile)
 	close(tu.ready)
 	return tu
 }

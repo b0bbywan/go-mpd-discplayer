@@ -1,4 +1,4 @@
-package cmd
+package tuner
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 )
 
-// Handler defines a stateless handler capable of handling one type of  device.
-type Handler interface {
+// handler defines a stateless handler capable of handling one type of device.
+type handler interface {
 	// Handles returns true if the handler can handle that type of device
 	Handles(kind detect.DeviceKind) bool
 	OnAdd(ctx context.Context, dev detect.Device) error
@@ -18,7 +18,7 @@ type Handler interface {
 	OnPresent(ctx context.Context, dev detect.Device) error
 }
 
-type BasicHandler struct {
+type basicHandler struct {
 	kind detect.DeviceKind
 	// processFunc est défini par l’utilisateur
 	processAdd     func(context.Context, detect.Device) error
@@ -26,36 +26,35 @@ type BasicHandler struct {
 	processPresent func(context.Context, detect.Device) error
 }
 
-func (h *BasicHandler) Handles(kind detect.DeviceKind) bool {
+func (h *basicHandler) Handles(kind detect.DeviceKind) bool {
 	return h.kind == kind
 }
 
-func (h *BasicHandler) OnAdd(ctx context.Context, dev detect.Device) error {
+func (h *basicHandler) OnAdd(ctx context.Context, dev detect.Device) error {
 	if h.processAdd != nil {
 		return h.processAdd(ctx, dev)
 	}
 	return nil
 }
 
-func (h *BasicHandler) OnRemove(ctx context.Context, dev detect.Device) error {
+func (h *basicHandler) OnRemove(ctx context.Context, dev detect.Device) error {
 	if h.processRemove != nil {
 		return h.processRemove(ctx, dev)
 	}
 	return nil
 }
 
-func (h *BasicHandler) OnPresent(ctx context.Context, dev detect.Device) error {
+func (h *basicHandler) OnPresent(ctx context.Context, dev detect.Device) error {
 	if h.processPresent != nil {
 		return h.processPresent(ctx, dev)
 	}
 	return nil
 }
 
-// Handler Constructor
-func NewBasicHandler(kind detect.DeviceKind,
-	processAdd, processRemove, processPresent func(context.Context, detect.Device) error) *BasicHandler {
+func newBasicHandler(kind detect.DeviceKind,
+	processAdd, processRemove, processPresent func(context.Context, detect.Device) error) *basicHandler {
 
-	return &BasicHandler{
+	return &basicHandler{
 		kind:           kind,
 		processAdd:     processAdd,
 		processRemove:  processRemove,
@@ -64,7 +63,7 @@ func NewBasicHandler(kind detect.DeviceKind,
 }
 
 func (t *Tuner) newDiscHandler() {
-	discHandler := NewBasicHandler(
+	discHandler := newBasicHandler(
 		detect.DeviceDisc,
 		// processAdd
 		func(ctx context.Context, dev detect.Device) error {
@@ -93,7 +92,7 @@ func (t *Tuner) newDiscHandler() {
 }
 
 func (t *Tuner) newUSBHandler() {
-	usbHandler := NewBasicHandler(
+	usbHandler := newBasicHandler(
 		detect.DeviceUSB,
 		// processAdd
 		func(ctx context.Context, dev detect.Device) error {

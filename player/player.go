@@ -49,20 +49,8 @@ func (p *Player) Close() {
 	}
 }
 
-// PlayDisc replaces the queue with the disc in drive and starts playback.
-// An empty drive stands for the drive holding an audio disc.
-func (p *Player) PlayDisc(ctx context.Context, drive string) error {
-	drive, err := AudioDiscDrive(drive)
-	if err != nil {
-		return err
-	}
-	p.SetDiscSpeed(drive)
-	res, err := p.ResolveDisc(ctx, drive)
-	if err != nil {
-		return err
-	}
-	return p.StartDisc(ctx, drive, res)
-}
+// The steps of playing a disc are the Tuner's to put together: the state changes
+// between them.
 
 // AudioDiscDrive is drive, or the drive holding an audio disc when empty.
 func AudioDiscDrive(drive string) (string, error) {

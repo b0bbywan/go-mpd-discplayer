@@ -84,6 +84,16 @@ func New(ctx context.Context, p *player.Player, discFile state.DiscFile) *Tuner 
 	return t
 }
 
+// Setup readies the Tuner for a single action, without following MPD nor the
+// devices: call it in place of Start. It fails while MPD cannot be reached.
+func (t *Tuner) Setup() error {
+	if err := t.player.SetupFolders(); err != nil {
+		return err
+	}
+	close(t.ready)
+	return nil
+}
+
 // Start follows MPD and handles the device events, until ctx is done or, for
 // the devices, events is closed.
 func (t *Tuner) Start(events <-chan detect.DeviceEvent) {

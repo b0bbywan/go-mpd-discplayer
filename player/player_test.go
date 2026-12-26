@@ -26,7 +26,10 @@ func TestActions(t *testing.T) {
 		want    []string
 		wantErr bool
 	}{
-		{"PlayDisc", func(p *player.Player) error { return p.PlayDisc(context.Background(), "/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
+		{"StartDisc", func(p *player.Player) error {
+			return p.StartDisc(context.Background(), "/dev/sr1", &cue.Result{CuePath: "/cache/x/playlist.cue"})
+		}, []string{"StartDiscPlayback /dev/sr1 /cache/x/playlist.cue"}, false},
+		{"StartDisc unresolved", func(p *player.Player) error { return p.StartDisc(context.Background(), "/dev/sr1", nil) }, []string{"StartDiscPlayback /dev/sr1"}, false},
 		{"PlayStream", func(p *player.Player) error { return p.PlayStream("http://radio/stream") }, []string{"StartPlayback http://radio/stream"}, false},
 		{"Stop", (*player.Player).Stop, []string{"Stop"}, false},
 		{"StopDisc", (*player.Player).StopDisc, []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
@@ -55,42 +58,36 @@ func TestActions(t *testing.T) {
 	}
 }
 
-func TestPlayDiscResolvesCue(t *testing.T) {
+func TestResolveDisc(t *testing.T) {
+	res := &cue.Result{CuePath: "/cache/x/playlist.cue"}
 	tests := []struct {
 		name string
 		cuer player.Cuer
-		want []string
+		want *cue.Result
 	}{
-		{"resolved", &playertest.Cuer{Res: &cue.Result{CuePath: "/cache/x/playlist.cue"}}, []string{"StartDiscPlayback /dev/sr1 /cache/x/playlist.cue"}},
+		{"resolved", &playertest.Cuer{Res: res}, res},
 		// Without a CUE sheet the tracks are played without metadata
-		{"resolve error", &playertest.Cuer{Err: playertest.ErrFake}, []string{"StartDiscPlayback /dev/sr1"}},
+		{"resolve error", &playertest.Cuer{Err: playertest.ErrFake}, nil},
 		// An HTTP timeout is not the end of the context
-		{"resolve timeout", &playertest.Cuer{Err: context.DeadlineExceeded}, []string{"StartDiscPlayback /dev/sr1"}},
-		{"no cuer", nil, []string{"StartDiscPlayback /dev/sr1"}},
+		{"resolve timeout", &playertest.Cuer{Err: context.DeadlineExceeded}, nil},
+		{"no cuer", nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &playertest.Client{}
-			if err := playertest.New(client, tt.cuer, nil).PlayDisc(context.Background(), "/dev/sr1"); err != nil {
-				t.Fatalf("PlayDisc() error = %v", err)
-			}
-			if !reflect.DeepEqual(client.Calls, tt.want) {
-				t.Errorf("client calls = %v, want %v", client.Calls, tt.want)
+			p := playertest.New(&playertest.Client{}, tt.cuer, nil)
+			if got, err := p.ResolveDisc(context.Background(), "/dev/sr1"); err != nil || got != tt.want {
+				t.Errorf("ResolveDisc() = %+v, %v, want %+v", got, err, tt.want)
 			}
 		})
 	}
 }
 
-func TestPlayDiscCanceled(t *testing.T) {
+func TestResolveDiscCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	client := &playertest.Client{}
-	p := playertest.New(client, &playertest.Cuer{Err: context.Canceled}, nil)
-	if err := p.PlayDisc(ctx, "/dev/sr1"); !errors.Is(err, context.Canceled) {
-		t.Errorf("PlayDisc() error = %v, want context.Canceled", err)
-	}
-	if len(client.Calls) != 0 {
-		t.Errorf("client calls = %v, want none", client.Calls)
+	p := playertest.New(&playertest.Client{}, &playertest.Cuer{Err: context.Canceled}, nil)
+	if _, err := p.ResolveDisc(ctx, "/dev/sr1"); !errors.Is(err, context.Canceled) {
+		t.Errorf("ResolveDisc() error = %v, want context.Canceled", err)
 	}
 }
 

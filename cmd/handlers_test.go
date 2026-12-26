@@ -188,7 +188,7 @@ func newTestPlayer(client *fakeClient, mounter *fakeMounter) *Player {
 
 // newTestTuner is a tuner MPD has already answered.
 func newTestTuner(client *fakeClient, mounter *fakeMounter) *Tuner {
-	tu := NewTuner(context.Background(), func() {}, newTestPlayer(client, mounter))
+	tu := NewTuner(context.Background(), newTestPlayer(client, mounter), "")
 	close(tu.ready)
 	return tu
 }

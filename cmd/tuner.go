@@ -29,8 +29,9 @@ type queuedEvent struct {
 	detect.DeviceEvent
 }
 
-// Tuner is the daemon: it plays the devices plugged in and serves the web
-// API, driving the Player.
+// Tuner is the stateful side of the Player: it keeps the state of the media,
+// follows MPD and the devices, and cancels what an action or a removal takes
+// over. The web API drives it.
 type Tuner struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -42,8 +43,8 @@ type Tuner struct {
 
 	// ready is closed once MPD has answered and the player works in its
 	// folders. The device events wait for it in their queue. An action of the
-	// web API reading Cuer, Mounter or Webradios of the player has to check
-	// isReady first: they are being set until then.
+	// web API on the CUE cache or the webradios has to check isReady first: the
+	// player is being set up until then.
 	ready chan struct{}
 
 	// refreshMu makes the reads of MPD into the state go one at a time, so
@@ -76,40 +77,23 @@ var errNotReady = fmt.Errorf("%w: no connection to MPD yet", mpdplayer.ErrMPD)
 // the Player without the Tuner seeing it.
 var _ api.Player = (*Tuner)(nil)
 
-// NewTuner returns the Tuner driving player until ctx is done. cancel ends it
-// when the device detection fails.
-func NewTuner(ctx context.Context, cancel context.CancelFunc, player *Player) *Tuner {
-	discFile, err := state.RuntimeDiscFile(AppName)
-	if err != nil {
-		log.Printf("warning: the disc is not kept across restarts: %v", err)
-	}
+// NewTuner returns the Tuner driving player until ctx is done, keeping the disc
+// across restarts in discFile, unless it is "".
+func NewTuner(ctx context.Context, player *Player, discFile state.DiscFile) *Tuner {
+	ctx, cancel := context.WithCancel(ctx)
 	t := &Tuner{ctx: ctx, cancel: cancel, player: player, discFile: discFile, ready: make(chan struct{})}
 	t.newDiscHandler()
 	t.newUSBHandler()
 	return t
 }
 
-// Start runs the scheduler and the device detection.
-func (t *Tuner) Start() {
-	t.player.StartScheduler()
-
+// Start follows MPD and handles the device events, until ctx is done or, for
+// the devices, events is closed.
+func (t *Tuner) Start(events <-chan detect.DeviceEvent) {
 	t.wg.Add(1)
 	go func() {
 		defer t.wg.Done()
 		t.player.Watch(t.ctx, t.mpdWatch())
-	}()
-
-	detector := detect.NewUdevDetector()
-	events := make(chan detect.DeviceEvent)
-
-	t.wg.Add(1)
-	go func() {
-		defer t.wg.Done()
-		defer close(events)
-		if err := detector.Run(t.ctx, events); err != nil {
-			log.Printf("Failed to run udev detector: %s", err)
-			t.cancel()
-		}
 	}()
 
 	t.wg.Add(1)
@@ -119,8 +103,8 @@ func (t *Tuner) Start() {
 	}()
 }
 
-// Close stops the device detection and waits for it to end. The Player is
-// left to its owner to close.
+// Close stops the Tuner and waits for it to end. The Player is left to its
+// owner to close.
 func (t *Tuner) Close() {
 	t.cancel()
 	t.wg.Wait()

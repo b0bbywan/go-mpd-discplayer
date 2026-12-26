@@ -107,12 +107,9 @@ func TestRunStopsOnCancel(t *testing.T) {
 }
 
 func TestTunerClose(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	tu := NewTuner(ctx, cancel, &Player{})
-	tu.Close()
-	if ctx.Err() == nil {
-		t.Error("Close() should cancel the context")
-	}
+	tu := newTestTuner(&fakeClient{}, &fakeMounter{})
+	tu.Start(make(chan detect.DeviceEvent))
+	tu.Close() // must not wait for the end of the events
 }
 
 func TestTunerActions(t *testing.T) {

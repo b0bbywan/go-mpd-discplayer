@@ -128,7 +128,7 @@ func TestRemovalCancelsAdd(t *testing.T) {
 		want []string
 	}{
 		{detect.DeviceDisc, []string{"StopAndRemove cdda:// .disc-cuer/"}},
-		{detect.DeviceUSB, []string{"USBMounts", "USBMounts", "StopAndRemove KEY"}},
+		{detect.DeviceUSB, []string{"USBMounts", "USBMounts", "StopAndRemove KEY/"}},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.kind), func(t *testing.T) {
@@ -167,7 +167,7 @@ func TestRemovalCancelsQueuedAdd(t *testing.T) {
 	events <- detect.DeviceEvent{Type: detect.DeviceRemoved, Device: fakeDevice{detect.DeviceDisc}}
 	finish()
 
-	assertCalls(t, client, "USBMounts", "StopAndRemove KEY", "StopAndRemove cdda:// .disc-cuer/")
+	assertCalls(t, client, "USBMounts", "StopAndRemove KEY/", "StopAndRemove cdda:// .disc-cuer/")
 }
 
 // The actions of the web API are canceled as the adds are, by a removal as by
@@ -193,7 +193,7 @@ func TestRemovalCancelsAPIPlay(t *testing.T) {
 			// The eject itself fails on a path that is not a drive
 			func(_ *testing.T, tu *Tuner) { _ = tu.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}},
 		{"mount removed", func(tu *Tuner) error { return tu.PlayMount("KEY") },
-			removal(detect.DeviceUSB), []string{"USBMounts", "StopAndRemove KEY"}},
+			removal(detect.DeviceUSB), []string{"USBMounts", "StopAndRemove KEY/"}},
 		{"mount ejected", func(tu *Tuner) error { return tu.PlayMount("KEY") },
 			func(_ *testing.T, tu *Tuner) { _ = tu.EjectMount("KEY") }, []string{"StopAndRemove KEY/", "Unmount KEY", "USBMounts"}},
 	}
@@ -240,7 +240,7 @@ func TestRemovalCancelsPlayOfForeignMount(t *testing.T) {
 	if err := wait(t, "the end of the play", played); !errors.Is(err, context.Canceled) {
 		t.Errorf("play error = %v, want context.Canceled", err)
 	}
-	assertCalls(t, client, "USBMounts", "StopAndRemove KEY")
+	assertCalls(t, client, "USBMounts", "StopAndRemove KEY/")
 }
 
 // An action taking over the playback while a disc is being resolved keeps it

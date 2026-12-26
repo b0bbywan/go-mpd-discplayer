@@ -117,7 +117,7 @@ func (t *Tuner) newUSBHandler() {
 			// A mount played from the web API may have a context of its own, out
 			// of the one of dev: when it was ejected, then mounted again in MPD
 			t.adds.cancel(relPath)
-			if err = t.player.Client.StopAndRemove(relPath); err != nil {
+			if err = t.player.clearMount(relPath); err != nil {
 				return fmt.Errorf("[%s] Error stopping %s USB playback: %w", detect.DeviceUSB, dev.Path(), err)
 			}
 			return nil

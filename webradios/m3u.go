@@ -137,6 +137,11 @@ func (f File) Read() ([]Webradio, error) {
 
 // Write replaces the webradios of the playlist with list.
 func (f File) Write(list []Webradio) error {
+	// MPD does not create its playlist folder. Its parent missing too, the path
+	// is wrong or not mounted.
+	if err := os.Mkdir(filepath.Dir(string(f)), 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("failed to write the webradios: %w", err)
+	}
 	mode := fs.FileMode(0o644)
 	if info, err := os.Stat(string(f)); err == nil {
 		mode = info.Mode().Perm()

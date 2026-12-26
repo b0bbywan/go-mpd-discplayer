@@ -11,6 +11,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
+	"github.com/b0bbywan/go-mpd-discplayer/player"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
@@ -33,7 +34,7 @@ func TestDispatch(t *testing.T) {
 			var calls []string
 			tu := &Tuner{
 				ctx:    context.Background(),
-				player: &Player{},
+				player: player.New(player.Config{}),
 				handlers: []Handler{
 					recordingHandler(detect.DeviceDisc, &calls, nil),
 					recordingHandler(detect.DeviceUSB, &calls, nil),
@@ -51,7 +52,7 @@ func TestDispatchHandlerError(t *testing.T) {
 	var calls []string
 	tu := &Tuner{
 		ctx:      context.Background(),
-		player:   &Player{},
+		player:   player.New(player.Config{}),
 		handlers: []Handler{recordingHandler(detect.DeviceUSB, &calls, errors.New("boom"))},
 	}
 	// The error is logged, the dispatcher keeps going
@@ -82,7 +83,7 @@ func TestRunDispatchesUntilEventsClosed(t *testing.T) {
 	close(ready)
 	tu := &Tuner{
 		ctx:    context.Background(),
-		player: &Player{},
+		player: player.New(player.Config{}),
 		ready:  ready,
 		handlers: []Handler{
 			recordingHandler(detect.DeviceDisc, &calls, nil),
@@ -149,8 +150,8 @@ func TestTunerActions(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if !reflect.DeepEqual(client.calls, tt.want) {
-				t.Errorf("client calls = %v, want %v", client.calls, tt.want)
+			if !reflect.DeepEqual(client.Calls, tt.want) {
+				t.Errorf("client calls = %v, want %v", client.Calls, tt.want)
 			}
 		})
 	}
@@ -171,8 +172,8 @@ func TestTunerUnknownMountError(t *testing.T) {
 
 func TestRefreshMounts(t *testing.T) {
 	usb := []mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}}
-	client := &fakeClient{mounts: usb}
-	tu := newTestTuner(client, &fakeMounter{relPath: "MYUSB"})
+	client := &fakeClient{Mounts: usb}
+	tu := newTestTuner(client, &fakeMounter{RelPath: "MYUSB"})
 
 	if err := callHandler(t, tu, detect.DeviceUSB, detect.DeviceAdded); err != nil {
 		t.Fatal(err)
@@ -182,14 +183,14 @@ func TestRefreshMounts(t *testing.T) {
 	}
 
 	// MPD unreachable: the state keeps the previous list
-	client.mounts = nil
-	client.fail = map[string]bool{"USBMounts": true}
+	client.Mounts = nil
+	client.Fail = map[string]bool{"USBMounts": true}
 	tu.refreshMounts()
 	if got := tu.State().Mounts; !reflect.DeepEqual(got, usb) {
 		t.Errorf("state mounts after a failed refresh = %v, want %v", got, usb)
 	}
 
-	client.fail = nil
+	client.Fail = nil
 	tu.refreshMounts()
 	if got := tu.State().Mounts; got != nil {
 		t.Errorf("state mounts after unmount = %v, want none", got)
@@ -198,7 +199,7 @@ func TestRefreshMounts(t *testing.T) {
 
 func TestTunerWatchesPlayback(t *testing.T) {
 	usb := []mpdplayer.Mount{{Name: "MYUSB", Storage: "udisks://x"}}
-	client := &fakeClient{mounts: usb, playback: mpdplayer.Playback{State: "play", Source: mpdplayer.SourceMount, Mount: "MYUSB"}}
+	client := &fakeClient{Mounts: usb, Current: mpdplayer.Playback{State: "play", Source: mpdplayer.SourceMount, Mount: "MYUSB"}}
 	tu := newTestTuner(client, &fakeMounter{})
 	watch := tu.mpdWatch()
 
@@ -208,10 +209,10 @@ func TestTunerWatchesPlayback(t *testing.T) {
 	}
 
 	// Connected: the mounts, then the playback with them
-	client.calls = nil
+	client.Calls = nil
 	watch.Connected()
-	if want := []string{"USBMounts", "Playback MYUSB"}; !reflect.DeepEqual(client.calls, want) {
-		t.Errorf("client calls on connect = %v, want %v", client.calls, want)
+	if want := []string{"USBMounts", "Playback MYUSB"}; !reflect.DeepEqual(client.Calls, want) {
+		t.Errorf("client calls on connect = %v, want %v", client.Calls, want)
 	}
 	st := tu.State()
 	if st.Playback == nil || st.Playback.State != "play" || !reflect.DeepEqual(st.Mounts, usb) {
@@ -219,11 +220,11 @@ func TestTunerWatchesPlayback(t *testing.T) {
 	}
 
 	// PlaybackChanged: the playback only
-	client.calls = nil
-	client.playback = mpdplayer.Playback{State: "pause"}
+	client.Calls = nil
+	client.Current = mpdplayer.Playback{State: "pause"}
 	watch.PlaybackChanged()
-	if want := []string{"Playback MYUSB"}; !reflect.DeepEqual(client.calls, want) {
-		t.Errorf("client calls on change = %v, want %v", client.calls, want)
+	if want := []string{"Playback MYUSB"}; !reflect.DeepEqual(client.Calls, want) {
+		t.Errorf("client calls on change = %v, want %v", client.Calls, want)
 	}
 	if pb := tu.State().Playback; pb == nil || pb.State != "pause" {
 		t.Errorf("playback = %+v, want pause", pb)
@@ -231,38 +232,38 @@ func TestTunerWatchesPlayback(t *testing.T) {
 
 	// Playing at 0: the song is yet to start
 	elapsed := 0.0
-	client.playback = mpdplayer.Playback{State: "play", Elapsed: &elapsed}
+	client.Current = mpdplayer.Playback{State: "play", Elapsed: &elapsed}
 	watch.PlaybackChanged()
 	if !watch.PlaybackStarting() {
 		t.Error("PlaybackStarting() = false for a song yet to start")
 	}
 	started := 0.2
-	client.playback.Elapsed = &started
+	client.Current.Elapsed = &started
 	watch.PlaybackChanged()
 	if watch.PlaybackStarting() {
 		t.Error("PlaybackStarting() = true once the song has started")
 	}
 
 	// MountsChanged, by the CLI or mpc: the mounts, then the playback with them
-	client.calls = nil
-	client.mounts = nil
+	client.Calls = nil
+	client.Mounts = nil
 	watch.MountsChanged()
-	if want := []string{"USBMounts", "Playback"}; !reflect.DeepEqual(client.calls, want) {
-		t.Errorf("client calls on mount change = %v, want %v", client.calls, want)
+	if want := []string{"USBMounts", "Playback"}; !reflect.DeepEqual(client.Calls, want) {
+		t.Errorf("client calls on mount change = %v, want %v", client.Calls, want)
 	}
 	if st := tu.State(); st.Mounts != nil {
 		t.Errorf("mounts after the unmount = %v, want none", st.Mounts)
 	}
 
 	// A failed read leaves the playback unknown
-	client.fail = map[string]bool{"Playback": true}
+	client.Fail = map[string]bool{"Playback": true}
 	watch.PlaybackChanged()
 	if pb := tu.State().Playback; pb != nil {
 		t.Errorf("playback after a failed read = %+v, want none", pb)
 	}
 
 	// Disconnected: the playback is unknown until the next connection
-	client.fail = nil
+	client.Fail = nil
 	watch.Connected()
 	watch.Disconnected(errFake)
 	if watch.PlaybackStarting() {
@@ -277,7 +278,7 @@ func TestTunerWatchesPlayback(t *testing.T) {
 // state: a disc being resolved is reported at once.
 func TestTunerRefreshDoesNotBlockState(t *testing.T) {
 	reading, release := make(chan struct{}), make(chan struct{})
-	client := &fakeClient{reading: reading, release: release}
+	client := &fakeClient{Reading: reading, Release: release}
 	tu := newTestTuner(client, &fakeMounter{})
 
 	done := make(chan struct{})

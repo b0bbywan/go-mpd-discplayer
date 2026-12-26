@@ -8,7 +8,6 @@ import (
 	"log"
 	"slices"
 
-	"github.com/b0bbywan/go-disc-cuer/cdrom"
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-disc-cuer/types"
 
@@ -16,15 +15,6 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 )
-
-// readTrackCount reads the number of tracks from the TOC of the disc in drive.
-var readTrackCount = func(drive string) (int, error) {
-	toc, err := cdrom.Read(drive)
-	if err != nil {
-		return 0, err
-	}
-	return toc.Last(), nil
-}
 
 // playDisc plays the disc in drive. The disc stays resolving in the state
 // until its CUE sheet is resolved, then is ready with its metadata, even when
@@ -50,7 +40,7 @@ func (t *Tuner) playDisc(ctx context.Context, drive string) error {
 		return err
 	}
 	// Built before playback starts: an unknown disc reads its TOC
-	disc, err := newDisc(drive, res)
+	disc, err := t.newDisc(drive, res)
 	if err != nil {
 		t.store.SetDisc(prev)
 		return err
@@ -82,7 +72,7 @@ func (t *Tuner) presentDisc(ctx context.Context, drive string) error {
 	if err != nil {
 		return err
 	}
-	disc, err := newDisc(drive, res)
+	disc, err := t.newDisc(drive, res)
 	if err != nil {
 		return err
 	}
@@ -200,10 +190,10 @@ func (t *Tuner) removeDisc(drive string) error {
 // newDisc is the ready disc in drive, resolved as res. An unresolved disc has
 // only its number of tracks, read from its TOC, without titles; it fails with
 // detect.ErrNoDisc when the TOC cannot be read.
-func newDisc(drive string, res *cue.Result) (*state.Disc, error) {
+func (t *Tuner) newDisc(drive string, res *cue.Result) (*state.Disc, error) {
 	disc := &state.Disc{Device: drive, Status: state.Ready}
 	if res == nil {
-		n, err := readTrackCount(drive)
+		n, err := t.player.TrackCount(drive)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w: %w", drive, detect.ErrNoDisc, err)
 		}

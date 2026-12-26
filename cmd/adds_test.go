@@ -10,7 +10,9 @@ import (
 	"github.com/b0bbywan/go-disc-cuer/cue"
 
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
+	"github.com/b0bbywan/go-mpd-discplayer/internal/playertest"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
+	"github.com/b0bbywan/go-mpd-discplayer/player"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
@@ -46,7 +48,7 @@ func TestAddContexts(t *testing.T) {
 
 func TestDispatchSkipsRemovedDevice(t *testing.T) {
 	var calls []string
-	tu := &Tuner{player: &Player{}, handlers: []Handler{recordingHandler(detect.DeviceDisc, &calls, nil)}}
+	tu := &Tuner{player: player.New(player.Config{}), handlers: []Handler{recordingHandler(detect.DeviceDisc, &calls, nil)}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	tu.dispatch(ctx, detect.DeviceEvent{Type: detect.DeviceAdded, Device: fakeDevice{detect.DeviceDisc}})
@@ -94,15 +96,15 @@ func wait[T any](t *testing.T, what string, ch <-chan T) T {
 
 func newWaitingTuner(t *testing.T) (*Tuner, *fakeClient, <-chan struct{}, <-chan struct{}) {
 	t.Helper()
-	noTrackCount(t)
-	client := &fakeClient{mounts: []mpdplayer.Mount{{Name: "KEY", Storage: "udisks://x"}}}
+	client := &fakeClient{Mounts: []mpdplayer.Mount{{Name: "KEY", Storage: "udisks://x"}}}
 	cuer := &waitingCuer{resolving: make(chan struct{}, 1)}
-	tu := newDiscTestTuner(t, client, nil)
-	tu.player.Cuer = cuer
-	tu.player.Mounter = &fakeMounter{relPath: "KEY"}
 	waiting := &waitingClient{client, make(chan struct{}, 1)}
-	tu.player.Client = waiting
-	return tu, client, cuer.resolving, waiting.updating
+	p := playertest.NewUnready(waiting, cuer, &fakeMounter{RelPath: "KEY"}, noTrackCount(t))
+	if err := p.SetupFolders(); err != nil {
+		t.Fatal(err)
+	}
+	client.Calls = nil
+	return newReadyTuner(p, testDiscFile(t)), client, cuer.resolving, waiting.updating
 }
 
 // startRun runs the tuner on the returned events. The returned function closes
@@ -205,7 +207,7 @@ func TestRemovalCancelsAPIPlay(t *testing.T) {
 				t.Fatal(err)
 			}
 			tu.refreshMounts()
-			client.calls = nil
+			client.Calls = nil
 
 			played := make(chan error, 1)
 			go func() { played <- tt.play(tu) }()
@@ -229,7 +231,7 @@ func TestRemovalCancelsAPIPlay(t *testing.T) {
 func TestRemovalCancelsPlayOfForeignMount(t *testing.T) {
 	tu, client, _, updating := newWaitingTuner(t)
 	tu.refreshMounts()
-	client.calls = nil
+	client.Calls = nil
 
 	played := make(chan error, 1)
 	go func() { played <- tu.PlayMount("KEY") }()
@@ -263,9 +265,9 @@ func TestActionCancelsDiscPlay(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &fakeClient{}
-			cuer := &fakeCuer{res: testResult}
+			cuer := &fakeCuer{Res: testResult}
 			tu := newDiscTestTuner(t, client, cuer)
-			cuer.onResolve = func() {
+			cuer.OnResolve = func() {
 				if err := tt.action(tu); err != nil {
 					t.Error(err)
 				}
@@ -278,7 +280,7 @@ func TestActionCancelsDiscPlay(t *testing.T) {
 			assertCalls(t, client, tt.want...)
 
 			// The next play is not canceled
-			cuer.onResolve, client.calls = nil, nil
+			cuer.OnResolve, client.Calls = nil, nil
 			if err := tu.PlayDisc(testDrive); err != nil {
 				t.Errorf("next PlayDisc() error = %v", err)
 			}

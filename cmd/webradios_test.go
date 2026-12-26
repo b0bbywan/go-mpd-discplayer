@@ -3,7 +3,6 @@ package cmd
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -13,10 +12,10 @@ import (
 // newWebradioTestTuner is a tuner whose webradio playlist holds list.
 func newWebradioTestTuner(t *testing.T, client *fakeClient, list ...webradios.Webradio) *Tuner {
 	t.Helper()
+	client.Folders.Playlists = t.TempDir()
 	tu := newTestTuner(client, &fakeMounter{})
-	tu.player.Webradios = webradios.NewFile(t.TempDir())
 	if list != nil {
-		if err := tu.player.Webradios.Write(list); err != nil {
+		if err := tu.player.WriteWebradios(list); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -33,7 +32,7 @@ func assertWebradios(t *testing.T, tu *Tuner, want ...webradios.Webradio) {
 	if got := tu.State().Webradios; !reflect.DeepEqual(got, want) {
 		t.Errorf("state = %+v, want %+v", got, want)
 	}
-	if got, err := tu.player.Webradios.Read(); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := tu.player.ReadWebradios(); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("playlist = %+v, %v, want %+v", got, err, want)
 	}
 }
@@ -101,7 +100,7 @@ func TestWebradios(t *testing.T) {
 // A change starts from the playlist, which another client may have changed.
 func TestWebradiosChangedElsewhere(t *testing.T) {
 	tu := newWebradioTestTuner(t, &fakeClient{}, radioA)
-	if err := tu.player.Webradios.Write([]webradios.Webradio{radioA, radioB}); err != nil {
+	if err := tu.player.WriteWebradios([]webradios.Webradio{radioA, radioB}); err != nil {
 		t.Fatal(err)
 	}
 	if err := tu.RemoveWebradio(radioA.ID()); err != nil {
@@ -112,8 +111,9 @@ func TestWebradiosChangedElsewhere(t *testing.T) {
 
 // A playlist that cannot be written is left as it was, and so is the state.
 func TestWebradiosNotWritten(t *testing.T) {
-	tu := newWebradioTestTuner(t, &fakeClient{}, radioA)
-	dir := filepath.Dir(string(tu.player.Webradios))
+	client := &fakeClient{}
+	tu := newWebradioTestTuner(t, client, radioA)
+	dir := client.Folders.Playlists
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}

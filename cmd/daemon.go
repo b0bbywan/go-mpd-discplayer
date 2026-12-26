@@ -5,19 +5,18 @@ import (
 	"log"
 	"sync"
 
-	"github.com/spf13/viper"
-
 	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
+	"github.com/b0bbywan/go-mpd-discplayer/player"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
 	"github.com/b0bbywan/go-mpd-discplayer/ui"
 )
 
 // RunDaemon plays the devices plugged in and the schedules, and serves the web
 // API, until ctx is done. cancel ends ctx: a daemon that cannot detect the
-// devices stops.
-func RunDaemon(ctx context.Context, cancel context.CancelFunc, p *Player) {
-	scheduler := newScheduler(newSchedulerUris(p, viper.GetStringMapString("Schedule")))
+// devices stops. NewPlayer has read the config it uses.
+func RunDaemon(ctx context.Context, cancel context.CancelFunc, p *player.Player) {
+	scheduler := newScheduler(newSchedulerUris(p, schedules()))
 	scheduler.Start()
 	defer scheduler.Close()
 

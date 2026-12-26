@@ -77,10 +77,6 @@ func (n *Notifier) PlayEvent(event string) {
 	}
 }
 
-func (n *Notifier) PlayError() {
-	n.PlayEvent(EventError)
-}
-
 func (n *Notifier) Close() {
 	if n != nil && n.Player != nil {
 		n.Player.Close()

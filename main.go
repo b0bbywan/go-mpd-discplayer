@@ -38,7 +38,7 @@ func main() {
 	defer cancel()
 
 	if opts.action.Name != "" {
-		if err := player.ExecuteAction(ctx, os.Stdout, opts.action); err != nil {
+		if err := cmd.ExecuteAction(ctx, player, os.Stdout, opts.action); err != nil {
 			log.Fatalf("%s: %v", actionFailures[opts.action.Name], err)
 		}
 		return

@@ -9,6 +9,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/player"
 	"github.com/b0bbywan/go-mpd-discplayer/state"
+	"github.com/b0bbywan/go-mpd-discplayer/tuner"
 	"github.com/b0bbywan/go-mpd-discplayer/ui"
 )
 
@@ -24,7 +25,7 @@ func RunDaemon(ctx context.Context, cancel context.CancelFunc, p *player.Player)
 	if err != nil {
 		log.Printf("warning: the disc is not kept across restarts: %v", err)
 	}
-	tu := NewTuner(ctx, p, discFile)
+	tu := tuner.New(ctx, p, discFile)
 	defer tu.Close()
 
 	events := make(chan detect.DeviceEvent)
@@ -47,7 +48,7 @@ func RunDaemon(ctx context.Context, cancel context.CancelFunc, p *player.Player)
 
 // runAPI serves the web API and the web UI until ctx is done, when the API is
 // enabled. The returned channel is closed once the server has shut down.
-func runAPI(ctx context.Context, tu *Tuner) <-chan struct{} {
+func runAPI(ctx context.Context, tu *tuner.Tuner) <-chan struct{} {
 	done := make(chan struct{})
 	cfg := apiConfig()
 	if cfg == nil {

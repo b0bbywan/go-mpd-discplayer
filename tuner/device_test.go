@@ -1,4 +1,4 @@
-package cmd
+package tuner
 
 import (
 	"context"
@@ -22,18 +22,18 @@ func (d fakeDevice) Udev() *udev.Device            { return nil }
 func fakePath(kind detect.DeviceKind) string { return "/dev/fake-" + string(kind) }
 
 // recordingHandler records the callbacks it gets, as "kind:callback".
-func recordingHandler(kind detect.DeviceKind, calls *[]string, err error) *BasicHandler {
+func recordingHandler(kind detect.DeviceKind, calls *[]string, err error) *basicHandler {
 	record := func(name string) func(context.Context, detect.Device) error {
 		return func(_ context.Context, dev detect.Device) error {
 			*calls = append(*calls, string(dev.Kind())+":"+name)
 			return err
 		}
 	}
-	return NewBasicHandler(kind, record("add"), record("remove"), record("present"))
+	return newBasicHandler(kind, record("add"), record("remove"), record("present"))
 }
 
 func TestBasicHandler(t *testing.T) {
-	h := NewBasicHandler(detect.DeviceUSB, nil, nil, nil)
+	h := newBasicHandler(detect.DeviceUSB, nil, nil, nil)
 	if !h.Handles(detect.DeviceUSB) || h.Handles(detect.DeviceDisc) {
 		t.Error("Handles() should only accept its own kind")
 	}

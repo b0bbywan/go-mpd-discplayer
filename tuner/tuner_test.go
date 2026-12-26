@@ -1,4 +1,4 @@
-package cmd
+package tuner
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func TestDispatch(t *testing.T) {
 			tu := &Tuner{
 				ctx:    context.Background(),
 				player: player.New(player.Config{}),
-				handlers: []Handler{
+				handlers: []handler{
 					recordingHandler(detect.DeviceDisc, &calls, nil),
 					recordingHandler(detect.DeviceUSB, &calls, nil),
 				},
@@ -53,7 +53,7 @@ func TestDispatchHandlerError(t *testing.T) {
 	tu := &Tuner{
 		ctx:      context.Background(),
 		player:   player.New(player.Config{}),
-		handlers: []Handler{recordingHandler(detect.DeviceUSB, &calls, errors.New("boom"))},
+		handlers: []handler{recordingHandler(detect.DeviceUSB, &calls, errors.New("boom"))},
 	}
 	// The error is logged, the dispatcher keeps going
 	tu.dispatch(context.Background(), detect.DeviceEvent{Type: detect.DeviceAdded, Device: fakeDevice{detect.DeviceUSB}})
@@ -85,7 +85,7 @@ func TestRunDispatchesUntilEventsClosed(t *testing.T) {
 		ctx:    context.Background(),
 		player: player.New(player.Config{}),
 		ready:  ready,
-		handlers: []Handler{
+		handlers: []handler{
 			recordingHandler(detect.DeviceDisc, &calls, nil),
 			recordingHandler(detect.DeviceUSB, &calls, nil),
 		},

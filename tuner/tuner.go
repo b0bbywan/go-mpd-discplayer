@@ -1,4 +1,5 @@
-package cmd
+// Package tuner keeps the state of the media the player plays.
+package tuner
 
 import (
 	"context"
@@ -8,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
@@ -38,7 +38,7 @@ type Tuner struct {
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	player   *player.Player
-	handlers []Handler
+	handlers []handler
 	store    state.Store
 	discFile state.DiscFile // "" without a runtime directory, a restart then reads the TOC again
 
@@ -74,13 +74,9 @@ type Tuner struct {
 // errNotReady is an action asked before MPD has answered for the first time.
 var errNotReady = fmt.Errorf("%w: no connection to MPD yet", mpdplayer.ErrMPD)
 
-// The API drives the Tuner. Each action is written out, so that none reaches
-// the Player without the Tuner seeing it.
-var _ api.Player = (*Tuner)(nil)
-
-// NewTuner returns the Tuner driving p until ctx is done, keeping the disc
-// across restarts in discFile, unless it is "".
-func NewTuner(ctx context.Context, p *player.Player, discFile state.DiscFile) *Tuner {
+// New returns the Tuner driving p until ctx is done, keeping the disc across
+// restarts in discFile, unless it is "".
+func New(ctx context.Context, p *player.Player, discFile state.DiscFile) *Tuner {
 	ctx, cancel := context.WithCancel(ctx)
 	t := &Tuner{ctx: ctx, cancel: cancel, player: p, discFile: discFile, ready: make(chan struct{})}
 	t.newDiscHandler()
@@ -331,7 +327,8 @@ func (t *Tuner) checkMount(name string) error {
 }
 
 // The actions of the web API, done by the Player. The mounts are checked
-// against the state.
+// against the state. Each action is written out, so that none reaches the
+// Player without the Tuner seeing it.
 
 func (t *Tuner) StopDisc() error {
 	t.cancelDiscPlay()

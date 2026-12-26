@@ -1,4 +1,4 @@
-package cmd
+package tuner
 
 import (
 	"context"
@@ -48,7 +48,7 @@ func TestAddContexts(t *testing.T) {
 
 func TestDispatchSkipsRemovedDevice(t *testing.T) {
 	var calls []string
-	tu := &Tuner{player: player.New(player.Config{}), handlers: []Handler{recordingHandler(detect.DeviceDisc, &calls, nil)}}
+	tu := &Tuner{player: player.New(player.Config{}), handlers: []handler{recordingHandler(detect.DeviceDisc, &calls, nil)}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	tu.dispatch(ctx, detect.DeviceEvent{Type: detect.DeviceAdded, Device: fakeDevice{detect.DeviceDisc}})

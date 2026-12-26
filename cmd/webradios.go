@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"log"
 
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
@@ -73,7 +74,7 @@ func (t *Tuner) changeWebradios(change func([]webradios.Webradio) ([]webradios.W
 	if list, err = change(list); err != nil {
 		return err
 	}
-	if err := t.player.Webradios.Write(list); err != nil {
+	if err := t.player.WriteWebradios(list); err != nil {
 		return err
 	}
 	t.store.SetWebradios(list)
@@ -81,14 +82,12 @@ func (t *Tuner) changeWebradios(change func([]webradios.Webradio) ([]webradios.W
 }
 
 // refreshWebradios reads the webradios of the playlist into the state. On
-// error the state keeps the previous list.
+// error the state keeps the previous list. Without a playlist folder there is
+// nothing to read, which is not worth a warning.
 func (t *Tuner) refreshWebradios() {
-	if t.player.Webradios == "" {
-		return
-	}
 	t.webradiosMu.Lock()
 	defer t.webradiosMu.Unlock()
-	if _, err := t.readWebradios(); err != nil {
+	if _, err := t.readWebradios(); err != nil && !errors.Is(err, webradios.ErrNoFolder) {
 		log.Printf("warning: %v", err)
 	}
 }
@@ -99,10 +98,7 @@ func (t *Tuner) readWebradios() ([]webradios.Webradio, error) {
 	if !t.isReady() {
 		return nil, errNotReady
 	}
-	if t.player.Webradios == "" {
-		return nil, webradios.ErrNoFolder
-	}
-	list, err := t.player.Webradios.Read()
+	list, err := t.player.ReadWebradios()
 	if err != nil {
 		return nil, err
 	}

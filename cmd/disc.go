@@ -6,15 +6,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"os"
-	"path/filepath"
 	"slices"
-	"time"
 
 	"github.com/b0bbywan/go-disc-cuer/cdrom"
 	"github.com/b0bbywan/go-disc-cuer/cue"
 	"github.com/b0bbywan/go-disc-cuer/types"
-	"github.com/b0bbywan/go-disc-cuer/utils"
 
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
@@ -28,51 +24,6 @@ var readTrackCount = func(drive string) (int, error) {
 		return 0, err
 	}
 	return toc.Last(), nil
-}
-
-// cueCache resolves CUE sheets with go-disc-cuer and reads back the cached
-// ones from its cache location.
-type cueCache struct {
-	*cue.Generator
-	location string
-}
-
-func (c cueCache) Cached(id string) (*types.DiscInfo, error) {
-	return cue.Read(c.CuePath(id))
-}
-
-func (c cueCache) CuePath(id string) string {
-	return utils.CachePlaylistPath(c.location, id)
-}
-
-func (c cueCache) CoverPath(id string) string {
-	return utils.CacheCoverArtPath(c.location, id)
-}
-
-// DiscCover returns the path of the cached cover of the disc id. The error
-// wraps fs.ErrNotExist when there is none.
-func (p *Player) DiscCover(id string) (string, error) {
-	if p.Cuer == nil {
-		return "", fmt.Errorf("no cue cache: %w", fs.ErrNotExist)
-	}
-	path := p.Cuer.CoverPath(id)
-	if _, err := os.Stat(path); err != nil {
-		return "", fmt.Errorf("cover of %s: %w", id, err)
-	}
-	return path, nil
-}
-
-// coverModTime is the modification time of the cached cover of the disc id,
-// zero without one.
-func (p *Player) coverModTime(id string) time.Time {
-	if p.Cuer == nil {
-		return time.Time{}
-	}
-	info, err := os.Stat(p.Cuer.CoverPath(id))
-	if err != nil {
-		return time.Time{}
-	}
-	return info.ModTime()
 }
 
 // playDisc plays the disc in drive. The disc stays resolving in the state
@@ -92,8 +43,8 @@ func (t *Tuner) playDisc(ctx context.Context, drive string) error {
 	}
 	prev := t.State().Disc
 	t.store.SetDisc(&state.Disc{Device: drive, Status: state.Resolving})
-	t.player.setDiscSpeed(drive)
-	res, err := t.player.resolveDisc(ctx, drive)
+	t.player.SetDiscSpeed(drive)
+	res, err := t.player.ResolveDisc(ctx, drive)
 	if err != nil {
 		t.store.SetDisc(prev)
 		return err
@@ -108,7 +59,7 @@ func (t *Tuner) playDisc(ctx context.Context, drive string) error {
 		t.store.SetDisc(prev)
 		return fmt.Errorf("playing the disc in %s: %w", drive, err)
 	}
-	err = t.player.startDisc(play, drive, res)
+	err = t.player.StartDisc(play, drive, res)
 	t.keepDisc(disc)
 	return err
 }
@@ -120,14 +71,14 @@ func (t *Tuner) playDisc(ctx context.Context, drive string) error {
 func (t *Tuner) presentDisc(ctx context.Context, drive string) error {
 	t.discMu.Lock()
 	defer t.discMu.Unlock()
-	pb, err := t.player.playback(nil)
+	pb, err := t.player.Playback(nil)
 	if err != nil {
 		log.Printf("warning: failed to read the playback, reading the disc in %s: %v", drive, err)
 	} else if pb.Source == mpdplayer.SourceDisc && (pb.State == "play" || pb.State == "pause") {
 		t.keepDisc(t.queuedDisc(drive))
 		return nil
 	}
-	res, err := t.player.resolveDisc(ctx, drive)
+	res, err := t.player.ResolveDisc(ctx, drive)
 	if err != nil {
 		return err
 	}
@@ -146,7 +97,7 @@ func (t *Tuner) presentDisc(ctx context.Context, drive string) error {
 // id.
 func (t *Tuner) queuedDisc(drive string) *state.Disc {
 	disc := &state.Disc{Device: drive, Status: state.Ready}
-	qd, err := t.player.Client.QueuedDisc()
+	qd, err := t.player.QueuedDisc()
 	if err != nil {
 		log.Printf("warning: failed to read the disc in the queue: %v", err)
 		return disc
@@ -168,15 +119,9 @@ func (t *Tuner) queuedDisc(drive string) *state.Disc {
 // loaded from: the one MPD last loaded, then the one of the disc file in
 // drive.
 func (t *Tuner) queuedDiscIDs(drive string, qd mpdplayer.QueuedDisc) []string {
-	if t.player.Cuer == nil {
-		return nil
-	}
 	var ids []string
-	if qd.CuePath != "" {
-		id := filepath.Base(filepath.Dir(qd.CuePath))
-		if slices.Contains(t.player.Client.CueURIs(t.player.Cuer.CuePath(id)), qd.CuePath) {
-			ids = append(ids, id)
-		}
+	if id := t.player.QueuedDiscID(qd); id != "" {
+		ids = append(ids, id)
 	}
 	if t.discFile == "" {
 		return ids
@@ -197,7 +142,7 @@ func (t *Tuner) queuedDiscIDs(drive string, qd mpdplayer.QueuedDisc) []string {
 // queue holds that sheet. It is nil otherwise: an unknown disc played from its
 // CDDA tracks has no titles.
 func (t *Tuner) cachedDisc(id, drive string, tracks []string) *state.Disc {
-	info, err := t.player.Cuer.Cached(id)
+	info, err := t.player.CachedDisc(id)
 	if err != nil {
 		log.Printf("warning: failed to read the cached sheet of %s: %v", id, err)
 		return nil
@@ -216,7 +161,7 @@ func (t *Tuner) cachedDisc(id, drive string, tracks []string) *state.Disc {
 func (t *Tuner) keepDisc(disc *state.Disc) {
 	if disc.ID != "" {
 		withCover := *disc
-		withCover.CoverModTime = t.player.coverModTime(disc.ID)
+		withCover.CoverModTime = t.player.CoverModTime(disc.ID)
 		disc = &withCover
 	}
 	t.store.SetDisc(disc)

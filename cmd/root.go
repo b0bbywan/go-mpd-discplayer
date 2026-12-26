@@ -41,7 +41,7 @@ type Action struct {
 func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action Action) error {
 	switch action.Name {
 	case ActionDiscPlay:
-		if err := player.setupFolders(); err != nil {
+		if err := player.SetupFolders(); err != nil {
 			return err
 		}
 		return player.PlayDisc(ctx, action.Device)
@@ -53,14 +53,8 @@ func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action A
 		return player.EjectDisc(action.Device)
 	case ActionMountList:
 		return player.printMounts(out)
-	case ActionMountPlay:
-		return player.PlayMount(ctx, action.Mount)
-	case ActionMountStop:
-		return player.StopMount(action.Mount)
-	case ActionMountClear:
-		return player.ClearMount(action.Mount)
-	case ActionMountEject:
-		return player.EjectMount(action.Mount)
+	case ActionMountPlay, ActionMountStop, ActionMountClear, ActionMountEject:
+		return player.executeMountAction(ctx, action)
 	case ActionStreamPlay:
 		return player.PlayStream(action.URL)
 	case ActionPlay:
@@ -77,6 +71,24 @@ func (player *Player) ExecuteAction(ctx context.Context, out io.Writer, action A
 		return player.printStatus(out)
 	default:
 		return fmt.Errorf("unknown action: %s", action.Name)
+	}
+}
+
+// executeMountAction runs an action on a USB storage, once MPD has told it is
+// mounted.
+func (player *Player) executeMountAction(ctx context.Context, action Action) error {
+	if err := player.CheckMount(action.Mount); err != nil {
+		return err
+	}
+	switch action.Name {
+	case ActionMountPlay:
+		return player.PlayMount(ctx, action.Mount)
+	case ActionMountStop:
+		return player.StopMount(action.Mount)
+	case ActionMountClear:
+		return player.ClearMount(action.Mount)
+	default:
+		return player.EjectMount(action.Mount)
 	}
 }
 

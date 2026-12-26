@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/b0bbywan/go-mpd-discplayer/player"
+	"github.com/b0bbywan/go-mpd-discplayer/tuner"
 )
 
 // CLI action names, the commands typed after the program name.
@@ -43,10 +44,7 @@ type Action struct {
 func ExecuteAction(ctx context.Context, p *player.Player, out io.Writer, action Action) error {
 	switch action.Name {
 	case ActionDiscPlay:
-		if err := p.SetupFolders(); err != nil {
-			return err
-		}
-		return p.PlayDisc(ctx, action.Device)
+		return playDisc(ctx, p, action.Device)
 	case ActionDiscStop:
 		return p.StopDisc()
 	case ActionDiscClear:
@@ -74,6 +72,17 @@ func ExecuteAction(ctx context.Context, p *player.Player, out io.Writer, action 
 	default:
 		return fmt.Errorf("unknown action: %s", action.Name)
 	}
+}
+
+// playDisc plays the disc in drive with a Tuner of its own. It has no disc
+// file: the one of the daemon is left alone.
+func playDisc(ctx context.Context, p *player.Player, drive string) error {
+	tu := tuner.New(ctx, p, "")
+	defer tu.Close()
+	if err := tu.Setup(); err != nil {
+		return err
+	}
+	return tu.PlayDisc(drive)
 }
 
 // executeMountAction runs an action on a USB storage, once MPD has told it is

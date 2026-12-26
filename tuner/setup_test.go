@@ -131,6 +131,26 @@ func TestPlayDiscBeforeMPD(t *testing.T) {
 	assertCalls(t, client)
 }
 
+func TestSetupForOneAction(t *testing.T) {
+	client := &fakeClient{FoldersErr: mpdplayer.ErrMPD}
+	tu := newUnreadyTuner(t, client, &fakeCuer{Res: testResult})
+	if err := tu.Setup(); !errors.Is(err, mpdplayer.ErrMPD) {
+		t.Errorf("Setup() error = %v without MPD, want ErrMPD", err)
+	}
+	if tu.isReady() {
+		t.Error("ready although the setup failed")
+	}
+
+	client.FoldersErr = nil
+	if err := tu.Setup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tu.PlayDisc(testDrive); err != nil {
+		t.Errorf("PlayDisc() error = %v", err)
+	}
+	assertCalls(t, client, "GetFolders", "GetFolders", "StartDiscPlayback /dev/sr1 /cache/9c0bf40c/playlist.cue")
+}
+
 // The web API runs while the player is set up: the race detector tells of an
 // action reading it before the tuner is ready.
 func TestActionsBeforeMPD(t *testing.T) {

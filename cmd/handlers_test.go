@@ -280,14 +280,12 @@ func TestPlayerActions(t *testing.T) {
 		{"ClearDisc", func(p *Player) error { return p.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
 		// Playback is stopped before ejecting, even when the eject fails
 		{"EjectDisc", func(p *Player) error { return p.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}, true},
-		{"PlayMount", func(p *Player) error { return p.PlayMount(context.Background(), "MYUSB") }, []string{"USBMounts", "StartUSBPlayback MYUSB"}, false},
-		{"StopMount", func(p *Player) error { return p.StopMount("MYUSB") }, []string{"USBMounts", "StopIfPlaying MYUSB/"}, false},
-		{"ClearMount", func(p *Player) error { return p.ClearMount("MYUSB") }, []string{"USBMounts", "StopAndRemove MYUSB/"}, false},
-		{"EjectMount", func(p *Player) error { return p.EjectMount("MYUSB") }, []string{"USBMounts", "StopAndRemove MYUSB/", "Unmount MYUSB"}, false},
-		// An unknown mount is rejected before touching the player
-		{"PlayMount unknown", func(p *Player) error { return p.PlayMount(context.Background(), "NAS") }, []string{"USBMounts"}, true},
-		{"ClearMount unknown", func(p *Player) error { return p.ClearMount("NAS") }, []string{"USBMounts"}, true},
-		{"EjectMount unknown", func(p *Player) error { return p.EjectMount("MYUSB2") }, []string{"USBMounts"}, true},
+		// The mounts are left to the caller to check
+		{"PlayMount", func(p *Player) error { return p.PlayMount(context.Background(), "MYUSB") }, []string{"StartUSBPlayback MYUSB"}, false},
+		{"StopMount", func(p *Player) error { return p.StopMount("MYUSB") }, []string{"StopIfPlaying MYUSB/"}, false},
+		{"ClearMount", func(p *Player) error { return p.ClearMount("MYUSB") }, []string{"StopAndRemove MYUSB/"}, false},
+		{"EjectMount", func(p *Player) error { return p.EjectMount("MYUSB") }, []string{"StopAndRemove MYUSB/", "Unmount MYUSB"}, false},
+		{"CheckMount", func(p *Player) error { return p.CheckMount("MYUSB") }, []string{"USBMounts"}, false},
 		{"ExecuteAction disc play", run(Action{Name: ActionDiscPlay, Device: "/dev/sr1"}), []string{"GetFolders", "StartDiscPlayback /dev/sr1"}, false},
 		{"ExecuteAction disc stop", run(Action{Name: ActionDiscStop}), []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
 		{"ExecuteAction disc clear", run(Action{Name: ActionDiscClear}), []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
@@ -297,6 +295,11 @@ func TestPlayerActions(t *testing.T) {
 		{"ExecuteAction mount stop", run(Action{Name: ActionMountStop, Mount: "MYUSB"}), []string{"USBMounts", "StopIfPlaying MYUSB/"}, false},
 		{"ExecuteAction mount clear", run(Action{Name: ActionMountClear, Mount: "MYUSB"}), []string{"USBMounts", "StopAndRemove MYUSB/"}, false},
 		{"ExecuteAction mount eject", run(Action{Name: ActionMountEject, Mount: "MYUSB"}), []string{"USBMounts", "StopAndRemove MYUSB/", "Unmount MYUSB"}, false},
+		// An unknown mount is rejected before touching the player
+		{"ExecuteAction mount play unknown", run(Action{Name: ActionMountPlay, Mount: "NAS"}), []string{"USBMounts"}, true},
+		{"ExecuteAction mount stop unknown", run(Action{Name: ActionMountStop, Mount: "NAS"}), []string{"USBMounts"}, true},
+		{"ExecuteAction mount clear unknown", run(Action{Name: ActionMountClear, Mount: "NAS"}), []string{"USBMounts"}, true},
+		{"ExecuteAction mount eject unknown", run(Action{Name: ActionMountEject, Mount: "MYUSB2"}), []string{"USBMounts"}, true},
 		{"ExecuteAction stream play", run(Action{Name: ActionStreamPlay, URL: "http://radio/stream"}), []string{"StartPlayback http://radio/stream"}, false},
 		{"ExecuteAction play", run(Action{Name: ActionPlay}), []string{"Play"}, false},
 		{"ExecuteAction pause", run(Action{Name: ActionPause}), []string{"Pause"}, false},
@@ -363,8 +366,8 @@ func TestPlayerPlayDiscCanceled(t *testing.T) {
 
 func TestUnknownMountError(t *testing.T) {
 	p := newTestPlayer(&fakeClient{}, &fakeMounter{})
-	if err := p.StopMount("MYUSB"); !errors.Is(err, mpdplayer.ErrUnknownMount) {
-		t.Errorf("StopMount() = %v, want ErrUnknownMount", err)
+	if err := p.CheckMount("MYUSB"); !errors.Is(err, mpdplayer.ErrUnknownMount) {
+		t.Errorf("CheckMount() = %v, want ErrUnknownMount", err)
 	}
 }
 

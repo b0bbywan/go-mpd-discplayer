@@ -102,14 +102,14 @@ func (t *Tuner) newUSBHandler() {
 				return err
 			}
 			t.refreshMounts()
-			if err = t.player.Client.StartUSBPlayback(t.plays.context(ctx, relPath), relPath); err != nil {
+			if err = t.player.PlayMount(t.plays.context(ctx, relPath), relPath); err != nil {
 				return fmt.Errorf("[%s] Error starting %s:%s USB playback: %w", detect.DeviceUSB, dev.Path(), relPath, err)
 			}
 			return nil
 		},
 		// processRemove
 		func(ctx context.Context, dev detect.Device) error {
-			relPath, err := t.player.Mounter.Unmount(dev.Udev())
+			relPath, err := t.player.UnmountUSB(dev.Udev())
 			t.refreshMounts()
 			if err != nil {
 				return fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
@@ -117,7 +117,7 @@ func (t *Tuner) newUSBHandler() {
 			// A mount played from the web API may have a context of its own, out
 			// of the one of dev: when it was ejected, then mounted again in MPD
 			t.adds.cancel(relPath)
-			if err = t.player.clearMount(relPath); err != nil {
+			if err = t.player.ClearMount(relPath); err != nil {
 				return fmt.Errorf("[%s] Error stopping %s USB playback: %w", detect.DeviceUSB, dev.Path(), err)
 			}
 			return nil
@@ -129,7 +129,7 @@ func (t *Tuner) newUSBHandler() {
 				return err
 			}
 			t.refreshMounts()
-			if err = t.player.Client.UpdateDB(relPath); err != nil {
+			if err = t.player.UpdateMount(relPath); err != nil {
 				return fmt.Errorf("[%s] Error updating database for %s:%s: %w", detect.DeviceUSB, dev.Path(), relPath, err)
 			}
 			log.Printf("[%s] %s available at %s", detect.DeviceUSB, dev.Path(), relPath)
@@ -144,7 +144,7 @@ func (t *Tuner) newUSBHandler() {
 // context of the mount: it ends with ctx, or when the mount is ejected from the
 // web API, dev still plugged in.
 func (t *Tuner) mountUSB(ctx context.Context, dev detect.Device) (context.Context, string, error) {
-	relPath, err := t.player.Mounter.Mount(ctx, dev.Udev())
+	relPath, err := t.player.MountUSB(ctx, dev.Udev())
 	if err != nil {
 		return nil, "", fmt.Errorf("[%s] Error getting mount point for %s: %w", detect.DeviceUSB, dev.Path(), err)
 	}

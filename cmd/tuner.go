@@ -96,7 +96,7 @@ func (t *Tuner) Start() {
 	t.wg.Add(1)
 	go func() {
 		defer t.wg.Done()
-		t.player.Client.Watch(t.ctx, t.mpdWatch())
+		t.player.Watch(t.ctx, t.mpdWatch())
 	}()
 
 	detector := detect.NewUdevDetector()
@@ -256,7 +256,7 @@ func (t *Tuner) isReady() bool {
 // false when the tuner ends first.
 func (t *Tuner) setupFolders() bool {
 	for {
-		err := t.player.setupFolders()
+		err := t.player.SetupFolders()
 		if err == nil {
 			return true
 		}
@@ -314,7 +314,7 @@ func (t *Tuner) refreshPlayback() {
 	t.refreshMu.Lock()
 	defer t.refreshMu.Unlock()
 	var next *mpdplayer.Playback
-	if pb, err := t.player.playback(t.State().Mounts); err != nil {
+	if pb, err := t.player.Playback(t.State().Mounts); err != nil {
 		log.Printf("warning: failed to refresh the playback: %v", err)
 	} else {
 		next = &pb
@@ -329,12 +329,16 @@ func (t *Tuner) setPlayback(pb *mpdplayer.Playback) {
 	t.store.SetPlayback(pb)
 }
 
+// errMountsUnknown is a mount missing from the state while MPD cannot be
+// reached: it may be mounted all the same.
+var errMountsUnknown = fmt.Errorf("%w: mounts unknown, no connection to MPD", mpdplayer.ErrMPD)
+
 // checkMount fails with mpdplayer.ErrUnknownMount unless name is a USB
 // storage of the state, or with mpdplayer.ErrMPD while MPD cannot be reached to
 // tell.
 func (t *Tuner) checkMount(name string) error {
 	st := t.State()
-	err := findMount(st.Mounts, name)
+	err := FindMount(st.Mounts, name)
 	if err != nil && st.Playback == nil {
 		return errMountsUnknown
 	}
@@ -411,7 +415,7 @@ func (t *Tuner) PlayDisc(drive string) error {
 	if !t.isReady() {
 		return errNotReady
 	}
-	drive, err := audioDiscDrive(drive)
+	drive, err := AudioDiscDrive(drive)
 	if err != nil {
 		return err
 	}
@@ -422,7 +426,7 @@ func (t *Tuner) PlayDisc(drive string) error {
 // ejects it. An empty drive stands for the drive holding a disc, or the only
 // drive when empty.
 func (t *Tuner) EjectDisc(drive string) error {
-	drive, err := ejectDrive(drive)
+	drive, err := EjectDrive(drive)
 	if err != nil {
 		return err
 	}
@@ -438,7 +442,7 @@ func (t *Tuner) PlayMount(name string) error {
 	if err := t.checkMount(name); err != nil {
 		return err
 	}
-	return t.player.playMount(t.plays.context(t.adds.context(t.ctx, name), name), name)
+	return t.player.PlayMount(t.plays.context(t.adds.context(t.ctx, name), name), name)
 }
 
 func (t *Tuner) StopMount(name string) error {
@@ -446,7 +450,7 @@ func (t *Tuner) StopMount(name string) error {
 		return err
 	}
 	t.plays.cancel(name)
-	return t.player.stopMount(name)
+	return t.player.StopMount(name)
 }
 
 func (t *Tuner) ClearMount(name string) error {
@@ -454,7 +458,7 @@ func (t *Tuner) ClearMount(name string) error {
 		return err
 	}
 	t.plays.cancel(name)
-	return t.player.clearMount(name)
+	return t.player.ClearMount(name)
 }
 
 // EjectMount cancels the add of the USB storage mounted as name, then clears
@@ -464,7 +468,7 @@ func (t *Tuner) EjectMount(name string) error {
 		return err
 	}
 	t.adds.cancel(name)
-	err := t.player.ejectMount(name)
+	err := t.player.EjectMount(name)
 	t.refreshMounts()
 	return err
 }

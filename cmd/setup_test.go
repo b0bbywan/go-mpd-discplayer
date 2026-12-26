@@ -31,7 +31,7 @@ func TestSetupFoldersUnknown(t *testing.T) {
 		libraries = append(libraries, library)
 		return &fakeCuer{}
 	}
-	if err := p.setupFolders(); err != nil {
+	if err := p.SetupFolders(); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{defaultMpdFolder}; !slices.Equal(libraries, want) {
@@ -280,7 +280,7 @@ func TestNewPlayerBeforeMPD(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(p.Close)
-			if err := p.setupFolders(); !errors.Is(err, mpdplayer.ErrMPD) {
+			if err := p.SetupFolders(); !errors.Is(err, mpdplayer.ErrMPD) {
 				t.Fatalf("setupFolders() error = %v before MPD, want ErrMPD", err)
 			}
 			if p.Cuer != nil || p.Mounter != nil || p.Webradios != "" {
@@ -288,7 +288,7 @@ func TestNewPlayerBeforeMPD(t *testing.T) {
 			}
 
 			serveMPD(t, socket, mpdplayer.Folders{Music: "/music", Playlists: "/playlists"})
-			if err := p.setupFolders(); err != nil {
+			if err := p.SetupFolders(); err != nil {
 				t.Fatal(err)
 			}
 			if got, want := p.Cuer.CuePath(id), filepath.Join(tt.wantCache, id, "playlist.cue"); got != want {

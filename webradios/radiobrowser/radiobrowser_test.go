@@ -256,6 +256,34 @@ func TestServersLookup(t *testing.T) {
 	}
 }
 
+func TestReportPlay(t *testing.T) {
+	const uuid = "bd561f63-26fa-4bd1-b986-aa5025d7870b"
+	server, requests := newTestServer(t, answer(`{"ok": "true"}`))
+	c, lookups := newTestClient(server)
+	// Written in the playlist by another client, or not from Radio Browser
+	for _, id := range []string{"", "nope", "../stations", uuid + "/x"} {
+		if err := c.ReportPlay(t.Context(), webradios.Webradio{URL: "http://a/", RadioBrowserUUID: id}); err != nil {
+			t.Errorf("ReportPlay(%q) error = %v", id, err)
+		}
+	}
+	if len(requests()) != 0 || lookups() != 0 {
+		t.Errorf("%d requests and %d lookups without a valid id, want none", len(requests()), lookups())
+	}
+
+	if err := c.ReportPlay(t.Context(), webradios.Webradio{URL: "http://a/", RadioBrowserUUID: uuid}); err != nil {
+		t.Errorf("ReportPlay() error = %v", err)
+	}
+	if got := requests(); len(got) != 1 || got[0].URL.Path != "/json/url/"+uuid || got[0].UserAgent() != "mpd-discplayer/test" {
+		t.Errorf("requests = %v, want one click", got)
+	}
+
+	failing, _ := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	c, _ = newTestClient(failing)
+	if err := c.ReportPlay(t.Context(), webradios.Webradio{RadioBrowserUUID: uuid}); !errors.Is(err, webradios.ErrUnavailable) {
+		t.Errorf("ReportPlay() error = %v, want ErrUnavailable", err)
+	}
+}
+
 // A search ends with its context, without asking another server, and one over
 // the limit waits for its turn.
 func TestSearchContext(t *testing.T) {

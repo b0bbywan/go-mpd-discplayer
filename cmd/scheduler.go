@@ -5,7 +5,6 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/notifications"
 )
 
@@ -21,6 +20,7 @@ type ScheduleUri struct {
 	jobId    cron.EntryID
 }
 
+// newScheduler returns nil without schedulers: its methods then do nothing.
 func newScheduler(schedulers []*ScheduleUri) *scheduler {
 	if len(schedulers) == 0 {
 		return nil
@@ -42,6 +42,12 @@ func newScheduler(schedulers []*ScheduleUri) *scheduler {
 	return s
 }
 
+func (s *scheduler) Start() {
+	if s != nil {
+		s.c.Start()
+	}
+}
+
 func (s *scheduler) Close() {
 	if s != nil {
 		s.c.Stop()
@@ -50,44 +56,20 @@ func (s *scheduler) Close() {
 	}
 }
 
-func (p *Player) StopScheduler() {
-	if p.scheduler != nil {
-		p.scheduler.c.Stop()
-	}
-}
-
-func (p *Player) StartScheduler() {
-	if p.scheduler != nil {
-		p.scheduler.c.Start()
-	}
-}
-
-func newSchedulerUris(
-	mpdClient *mpdplayer.ReconnectingMPDClient,
-	notifier *notifications.Notifier,
-	schedules map[string]string,
-) []*ScheduleUri {
+func newSchedulerUris(p *Player, schedules map[string]string) []*ScheduleUri {
 	var schedulers []*ScheduleUri
 	for k, v := range schedules {
-		schedulers = append(schedulers, newSchedulerUri(mpdClient, notifier, k, v))
+		schedulers = append(schedulers, newSchedulerUri(p, k, v))
 	}
 	return schedulers
 }
 
-func newSchedulerUri(
-	mpdClient *mpdplayer.ReconnectingMPDClient,
-	notifier *notifications.Notifier,
-	schedule, uri string,
-) *ScheduleUri {
+func newSchedulerUri(p *Player, schedule, uri string) *ScheduleUri {
 	callback := func() {
-		if notifier != nil {
-			notifier.PlayEvent(notifications.EventAdd)
-		}
-		if err := mpdClient.StartPlayback(uri); err != nil {
-			if notifier != nil {
-				notifier.PlayError()
-			}
-			log.Printf("Failed to play %s: %v", uri, err)
+		p.NotifyEvent(notifications.EventAdd)
+		if err := p.PlayStream(uri); err != nil {
+			p.NotifyEvent(notifications.EventError)
+			log.Printf("[scheduler] %v", err)
 		}
 	}
 	return &ScheduleUri{

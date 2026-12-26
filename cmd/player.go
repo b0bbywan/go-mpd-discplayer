@@ -74,11 +74,9 @@ type deviceMounter interface {
 // Player drives MPD and the drives. It keeps nothing between two calls: the
 // CLI uses it alone, the daemon through the Tuner.
 type Player struct {
-	cancel    context.CancelFunc
 	discSpeed int
 	Client    playerClient
 	Notifier  *notifications.Notifier
-	scheduler *scheduler
 
 	// Set once by SetupFolders. The daemon calls it while the web API runs:
 	// the Tuner reads them only once it is ready.
@@ -92,7 +90,8 @@ type Player struct {
 }
 
 // NewPlayer reads the config, without calling MPD: it may not be started yet.
-func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) {
+// ctx ends the attempts to connect to MPD.
+func NewPlayer(ctx context.Context) (*Player, error) {
 	viper.SetDefault("MPDConnection.Type", "tcp")
 	viper.SetDefault("MPDConnection.Address", "127.0.0.1:6600")
 	viper.SetDefault("MPDConnection.ReconnectWait", 30)
@@ -148,31 +147,24 @@ func NewPlayer(ctx context.Context, cancel context.CancelFunc) (*Player, error) 
 	)
 	notifier := notifications.NewNotifier(notificationConfig)
 
-	schedules := newSchedulerUris(mpdClient, notifier, viper.GetStringMapString("Schedule"))
-	scheduler := newScheduler(schedules)
-
 	return &Player{
-		cancel:     cancel,
 		discSpeed:  viper.GetInt("DiscSpeed"),
 		Client:     mpdClient,
 		Notifier:   notifier,
-		scheduler:  scheduler,
 		folders:    configuredFolders(),
 		newCuer:    cuerBuilder(),
 		newMounter: newMounter,
 	}, nil
 }
 
+// Close waits for the MPD command under way: end the ctx of the player first,
+// not to wait for a reconnection.
 func (p *Player) Close() {
-	p.cancel()
 	if p.Client != nil {
 		p.Client.Disconnect()
 	}
 	if p.Notifier != nil {
 		p.Notifier.Close()
-	}
-	if p.scheduler != nil {
-		p.scheduler.Close()
 	}
 }
 

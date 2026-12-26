@@ -47,12 +47,7 @@ func TestBasicHandler(t *testing.T) {
 }
 
 func TestCloseWithoutServices(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	p := &Player{cancel: cancel}
-	p.Close()
-	if ctx.Err() == nil {
-		t.Error("Close() should cancel the context")
-	}
+	(&Player{}).Close() // must not panic
 }
 
 func TestExecuteActionUnknown(t *testing.T) {
@@ -66,11 +61,8 @@ func TestScheduler(t *testing.T) {
 		t.Error("no schedule should give no scheduler")
 	}
 	var nilScheduler *scheduler
-	nilScheduler.Close() // must not panic
-
-	p := &Player{}
-	p.StartScheduler() // must not panic without a scheduler
-	p.StopScheduler()
+	nilScheduler.Start() // must not panic
+	nilScheduler.Close()
 
 	called := make(chan struct{}, 1)
 	s := newScheduler([]*ScheduleUri{
@@ -89,7 +81,7 @@ func TestScheduler(t *testing.T) {
 	if n := len(s.c.Entries()); n != 1 {
 		t.Errorf("%d cron entries, want 1", n)
 	}
-	s.c.Start()
+	s.Start()
 	select {
 	case <-called:
 	case <-time.After(3 * time.Second):

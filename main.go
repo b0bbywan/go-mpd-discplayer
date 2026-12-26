@@ -10,9 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/cmd"
-	"github.com/b0bbywan/go-mpd-discplayer/ui"
 )
 
 func main() {
@@ -31,11 +29,13 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
-	player, err := cmd.NewPlayer(ctx, cancel)
+	player, err := cmd.NewPlayer(ctx)
 	if err != nil {
 		log.Fatalf("Failed to create player: %v", err)
 	}
 	defer player.Close()
+	// Before the player closes: it may be waiting for MPD
+	defer cancel()
 
 	if opts.action.Name != "" {
 		if err := player.ExecuteAction(ctx, os.Stdout, opts.action); err != nil {
@@ -47,33 +47,7 @@ func main() {
 	go signalMonitor(ctx, cancel)
 
 	// Default behavior
-	tuner := cmd.NewTuner(ctx, cancel, player)
-	defer tuner.Close()
-	tuner.Start()
-	apiDone := runAPI(ctx, tuner)
-
-	<-ctx.Done()
-	<-apiDone
-}
-
-// runAPI serves the web API and the web UI until ctx is done, when the API is
-// enabled. The returned channel is closed once the server has shut down.
-func runAPI(ctx context.Context, tuner *cmd.Tuner) <-chan struct{} {
-	done := make(chan struct{})
-	cfg := cmd.APIConfig()
-	if cfg == nil {
-		close(done)
-		return done
-	}
-	server := api.NewServer(*cfg, tuner)
-	ui.New(tuner).RegisterRoutes(server)
-	go func() {
-		defer close(done)
-		if err := server.Run(ctx); err != nil {
-			log.Printf("Web API disabled: %v", err)
-		}
-	}()
-	return done
+	cmd.RunDaemon(ctx, cancel, player)
 }
 
 func signalMonitor(ctx context.Context, cancel context.CancelFunc) {

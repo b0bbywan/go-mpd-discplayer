@@ -6,9 +6,9 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/api"
 )
 
-// APIConfig returns the web API settings, nil when the API is disabled.
+// apiConfig returns the web API settings, nil when the API is disabled.
 // The configuration must be loaded first, by NewPlayer.
-func APIConfig() *api.Config {
+func apiConfig() *api.Config {
 	viper.SetDefault("API.Enabled", false)
 	viper.SetDefault("API.Bind", "127.0.0.1")
 	viper.SetDefault("API.Port", 8019)

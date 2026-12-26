@@ -52,9 +52,7 @@ func newUnreadyTuner(t *testing.T, client *fakeClient, cuer cueResolver) *Tuner 
 		newCuer:    func(string) cueResolver { return cuer },
 		newMounter: func(string) (deviceMounter, error) { return &fakeMounter{relPath: "KEY"}, nil },
 	}
-	tu := NewTuner(context.Background(), func() {}, p)
-	tu.discFile = ""
-	return tu
+	return NewTuner(context.Background(), p, "")
 }
 
 func TestTunerSetsUpOnFirstConnection(t *testing.T) {
@@ -148,7 +146,7 @@ func TestDevicesWaitForMPD(t *testing.T) {
 func TestRunStopsWhileWaitingForMPD(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	runUntilDone(t, NewTuner(ctx, cancel, &Player{}), make(chan detect.DeviceEvent))
+	runUntilDone(t, NewTuner(ctx, &Player{}, ""), make(chan detect.DeviceEvent))
 }
 
 // Played before MPD answers, the disc would be kept without its metadata.
@@ -275,7 +273,8 @@ func TestNewPlayerBeforeMPD(t *testing.T) {
 			socket := filepath.Join(t.TempDir(), "mpd.socket")
 			writeConfig(t, fmt.Sprintf("MPDConnection:\n  Type: unix\n  Address: %s\n  ReconnectWait: 1\nAudioBackend: none\nMountConfig: symlink\n%s", socket, tt.extra))
 			ctx, cancel := context.WithCancel(context.Background())
-			p, err := NewPlayer(ctx, cancel)
+			defer cancel()
+			p, err := NewPlayer(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -304,9 +303,7 @@ func TestNewPlayerBeforeMPD(t *testing.T) {
 // A wrong config is told at startup, not once MPD answers.
 func TestNewPlayerInvalidMountConfig(t *testing.T) {
 	writeConfig(t, "AudioBackend: none\nMountConfig: nfs\n")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if _, err := NewPlayer(ctx, cancel); err == nil {
+	if _, err := NewPlayer(context.Background()); err == nil {
 		t.Error("NewPlayer() error = nil with an unknown MountConfig")
 	}
 }

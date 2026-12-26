@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/b0bbywan/go-mpd-discplayer/api"
 	"github.com/b0bbywan/go-mpd-discplayer/hwcontrol/detect"
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
 	"github.com/b0bbywan/go-mpd-discplayer/player"
@@ -117,28 +116,28 @@ func TestTunerActions(t *testing.T) {
 	notADrive := filepath.Join(t.TempDir(), "sr0")
 	tests := []struct {
 		name    string
-		action  func(api.Player) error
+		action  func(*Tuner) error
 		want    []string
 		wantErr bool
 	}{
-		{"PlayDisc", func(p api.Player) error { return p.PlayDisc("/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
-		{"StopDisc", func(p api.Player) error { return p.StopDisc() }, []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
-		{"ClearDisc", func(p api.Player) error { return p.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
-		{"EjectDisc", func(p api.Player) error { return p.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}, true},
-		{"PlayStream", func(p api.Player) error { return p.PlayStream(webradios.Webradio{URL: "http://radio/stream"}) }, []string{"StartPlayback http://radio/stream"}, false},
-		{"Play", api.Player.Play, []string{"Play"}, false},
-		{"Pause", api.Player.Pause, []string{"Pause"}, false},
-		{"Next", api.Player.Next, []string{"Next"}, false},
-		{"Previous", api.Player.Previous, []string{"Previous"}, false},
-		{"Stop", func(p api.Player) error { return p.Stop() }, []string{"Stop"}, false},
+		{"PlayDisc", func(tu *Tuner) error { return tu.PlayDisc("/dev/sr1") }, []string{"StartDiscPlayback /dev/sr1"}, false},
+		{"StopDisc", func(tu *Tuner) error { return tu.StopDisc() }, []string{"StopIfPlaying cdda:// .disc-cuer/"}, false},
+		{"ClearDisc", func(tu *Tuner) error { return tu.ClearDisc() }, []string{"StopAndRemove cdda:// .disc-cuer/"}, false},
+		{"EjectDisc", func(tu *Tuner) error { return tu.EjectDisc(notADrive) }, []string{"StopAndRemove cdda:// .disc-cuer/"}, true},
+		{"PlayStream", func(tu *Tuner) error { return tu.PlayStream(webradios.Webradio{URL: "http://radio/stream"}) }, []string{"StartPlayback http://radio/stream"}, false},
+		{"Play", (*Tuner).Play, []string{"Play"}, false},
+		{"Pause", (*Tuner).Pause, []string{"Pause"}, false},
+		{"Next", (*Tuner).Next, []string{"Next"}, false},
+		{"Previous", (*Tuner).Previous, []string{"Previous"}, false},
+		{"Stop", func(tu *Tuner) error { return tu.Stop() }, []string{"Stop"}, false},
 		// The mounts are checked against the state, MPD is not asked for them
-		{"PlayMount", func(p api.Player) error { return p.PlayMount("MYUSB") }, []string{"StartUSBPlayback MYUSB"}, false},
-		{"StopMount", func(p api.Player) error { return p.StopMount("MYUSB") }, []string{"StopIfPlaying MYUSB/"}, false},
-		{"ClearMount", func(p api.Player) error { return p.ClearMount("MYUSB") }, []string{"StopAndRemove MYUSB/"}, false},
+		{"PlayMount", func(tu *Tuner) error { return tu.PlayMount("MYUSB") }, []string{"StartUSBPlayback MYUSB"}, false},
+		{"StopMount", func(tu *Tuner) error { return tu.StopMount("MYUSB") }, []string{"StopIfPlaying MYUSB/"}, false},
+		{"ClearMount", func(tu *Tuner) error { return tu.ClearMount("MYUSB") }, []string{"StopAndRemove MYUSB/"}, false},
 		// The state is refreshed once the mount is gone
-		{"EjectMount", func(p api.Player) error { return p.EjectMount("MYUSB") }, []string{"StopAndRemove MYUSB/", "Unmount MYUSB", "USBMounts"}, false},
-		{"PlayMount unknown", func(p api.Player) error { return p.PlayMount("NAS") }, nil, true},
-		{"EjectMount unknown", func(p api.Player) error { return p.EjectMount("MYUSB2") }, nil, true},
+		{"EjectMount", func(tu *Tuner) error { return tu.EjectMount("MYUSB") }, []string{"StopAndRemove MYUSB/", "Unmount MYUSB", "USBMounts"}, false},
+		{"PlayMount unknown", func(tu *Tuner) error { return tu.PlayMount("NAS") }, nil, true},
+		{"EjectMount unknown", func(tu *Tuner) error { return tu.EjectMount("MYUSB2") }, nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

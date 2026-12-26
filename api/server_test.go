@@ -22,7 +22,7 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
-type fakePlayer struct {
+type fakeTuner struct {
 	calls []string
 	err   error
 	state state.State
@@ -34,33 +34,33 @@ type fakePlayer struct {
 	songCoverErr error
 }
 
-func (f *fakePlayer) SongCover(uri string) ([]byte, error) {
+func (f *fakeTuner) SongCover(uri string) ([]byte, error) {
 	f.calls = append(f.calls, "song_cover "+uri)
 	return f.songCover, f.songCoverErr
 }
 
-func (f *fakePlayer) DiscCover(id string) (string, error) {
+func (f *fakeTuner) DiscCover(id string) (string, error) {
 	f.calls = append(f.calls, "disc_cover "+id)
 	return f.coverPath, f.coverErr
 }
 
-func (f *fakePlayer) State() state.State {
+func (f *fakeTuner) State() state.State {
 	f.calls = append(f.calls, "state")
 	return f.state
 }
 
-func (f *fakePlayer) AddWebradio(w webradios.Webradio) (webradios.Webradio, error) {
+func (f *fakeTuner) AddWebradio(w webradios.Webradio) (webradios.Webradio, error) {
 	f.calls = append(f.calls, "add_webradio "+w.Name+" "+w.URL)
 	return w, f.err
 }
 
-func (f *fakePlayer) UpdateWebradio(id string, w webradios.Webradio) (webradios.Webradio, error) {
+func (f *fakeTuner) UpdateWebradio(id string, w webradios.Webradio) (webradios.Webradio, error) {
 	f.calls = append(f.calls, "update_webradio "+id+" "+w.Name+" "+w.URL)
 	return w, f.err
 }
 
 // PatchWebradio applies apply to a webradio named FIP.
-func (f *fakePlayer) PatchWebradio(id string, apply func(webradios.Webradio) (webradios.Webradio, error)) (webradios.Webradio, error) {
+func (f *fakeTuner) PatchWebradio(id string, apply func(webradios.Webradio) (webradios.Webradio, error)) (webradios.Webradio, error) {
 	f.calls = append(f.calls, "patch_webradio "+id)
 	w, err := apply(webradios.Webradio{URL: "https://radio.example/fip", Name: "FIP"})
 	if err != nil {
@@ -69,99 +69,99 @@ func (f *fakePlayer) PatchWebradio(id string, apply func(webradios.Webradio) (we
 	return w, f.err
 }
 
-func (f *fakePlayer) RemoveWebradio(id string) error {
+func (f *fakeTuner) RemoveWebradio(id string) error {
 	f.calls = append(f.calls, "remove_webradio "+id)
 	return f.err
 }
 
-func (f *fakePlayer) PlayWebradio(id string) error {
+func (f *fakeTuner) PlayWebradio(id string) error {
 	f.calls = append(f.calls, "play_webradio "+id)
 	return f.err
 }
 
-func (f *fakePlayer) PlayMount(name string) error {
+func (f *fakeTuner) PlayMount(name string) error {
 	f.calls = append(f.calls, "play_mount "+name)
 	return f.err
 }
 
-func (f *fakePlayer) StopMount(name string) error {
+func (f *fakeTuner) StopMount(name string) error {
 	f.calls = append(f.calls, "stop_mount "+name)
 	return f.err
 }
 
-func (f *fakePlayer) ClearMount(name string) error {
+func (f *fakeTuner) ClearMount(name string) error {
 	f.calls = append(f.calls, "clear_mount "+name)
 	return f.err
 }
 
-func (f *fakePlayer) EjectMount(name string) error {
+func (f *fakeTuner) EjectMount(name string) error {
 	f.calls = append(f.calls, "eject_mount "+name)
 	return f.err
 }
 
-func (f *fakePlayer) PlayDisc(drive string) error {
+func (f *fakeTuner) PlayDisc(drive string) error {
 	f.calls = append(f.calls, "play_disc")
 	return f.err
 }
 
-func (f *fakePlayer) PlayStream(w webradios.Webradio) error {
+func (f *fakeTuner) PlayStream(w webradios.Webradio) error {
 	f.calls = append(f.calls, "play_stream "+w.URL)
 	return f.err
 }
 
-func (f *fakePlayer) Play() error {
+func (f *fakeTuner) Play() error {
 	f.calls = append(f.calls, "play")
 	return f.err
 }
 
-func (f *fakePlayer) Pause() error {
+func (f *fakeTuner) Pause() error {
 	f.calls = append(f.calls, "pause")
 	return f.err
 }
 
-func (f *fakePlayer) Next() error {
+func (f *fakeTuner) Next() error {
 	f.calls = append(f.calls, "next")
 	return f.err
 }
 
-func (f *fakePlayer) Previous() error {
+func (f *fakeTuner) Previous() error {
 	f.calls = append(f.calls, "previous")
 	return f.err
 }
 
-func (f *fakePlayer) Stop() error {
+func (f *fakeTuner) Stop() error {
 	f.calls = append(f.calls, "stop")
 	return f.err
 }
 
-func (f *fakePlayer) StopDisc() error {
+func (f *fakeTuner) StopDisc() error {
 	f.calls = append(f.calls, "stop_disc")
 	return f.err
 }
 
-func (f *fakePlayer) ClearDisc() error {
+func (f *fakeTuner) ClearDisc() error {
 	f.calls = append(f.calls, "clear_disc")
 	return f.err
 }
 
-func (f *fakePlayer) EjectDisc(drive string) error {
+func (f *fakeTuner) EjectDisc(drive string) error {
 	f.calls = append(f.calls, "eject")
 	return f.err
 }
 
-func serve(t *testing.T, player Player, method, path string, header http.Header) *httptest.ResponseRecorder {
+func serve(t *testing.T, tuner Tuner, method, path string, header http.Header) *httptest.ResponseRecorder {
 	t.Helper()
-	return serveBody(t, player, method, path, header, "")
+	return serveBody(t, tuner, method, path, header, "")
 }
 
-func serveBody(t *testing.T, player Player, method, path string, header http.Header, body string) *httptest.ResponseRecorder {
+func serveBody(t *testing.T, tuner Tuner, method, path string, header http.Header, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	for k, v := range header {
 		req.Header[k] = v
 	}
 	rec := httptest.NewRecorder()
-	NewServer(Config{}, player).Handler().ServeHTTP(rec, req)
+	NewServer(Config{}, tuner).Handler().ServeHTTP(rec, req)
 	return rec
 }
 
@@ -187,13 +187,13 @@ func TestPlayerRoutes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
-			player := &fakePlayer{}
-			rec := serve(t, player, http.MethodPost, tt.path, nil)
+			tuner := &fakeTuner{}
+			rec := serve(t, tuner, http.MethodPost, tt.path, nil)
 			if rec.Code != http.StatusAccepted {
 				t.Errorf("status = %d, want %d", rec.Code, http.StatusAccepted)
 			}
-			if len(player.calls) != 1 || player.calls[0] != tt.call {
-				t.Errorf("calls = %v, want [%s]", player.calls, tt.call)
+			if len(tuner.calls) != 1 || tuner.calls[0] != tt.call {
+				t.Errorf("calls = %v, want [%s]", tuner.calls, tt.call)
 			}
 		})
 	}
@@ -219,8 +219,8 @@ func TestStream(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			player := &fakePlayer{}
-			rec := serveBody(t, player, http.MethodPost, "/player/stream/play", tt.header, tt.body)
+			tuner := &fakeTuner{}
+			rec := serveBody(t, tuner, http.MethodPost, "/player/stream/play", tt.header, tt.body)
 			if rec.Code != tt.code {
 				t.Errorf("status = %d, want %d (%s)", rec.Code, tt.code, rec.Body.String())
 			}
@@ -228,25 +228,25 @@ func TestStream(t *testing.T) {
 			if tt.code == http.StatusAccepted {
 				wantCalls = 1
 			}
-			if len(player.calls) != wantCalls {
-				t.Errorf("calls = %v, want %d", player.calls, wantCalls)
+			if len(tuner.calls) != wantCalls {
+				t.Errorf("calls = %v, want %d", tuner.calls, wantCalls)
 			}
 		})
 	}
 }
 
 func TestStreamPassesURL(t *testing.T) {
-	player := &fakePlayer{}
-	serveBody(t, player, http.MethodPost, "/player/stream/play",
+	tuner := &fakeTuner{}
+	serveBody(t, tuner, http.MethodPost, "/player/stream/play",
 		http.Header{"Content-Type": {"application/json"}}, `{"url": "http://radio.example.com:8000/live"}`)
-	if len(player.calls) != 1 || player.calls[0] != "play_stream http://radio.example.com:8000/live" {
-		t.Errorf("calls = %v", player.calls)
+	if len(tuner.calls) != 1 || tuner.calls[0] != "play_stream http://radio.example.com:8000/live" {
+		t.Errorf("calls = %v", tuner.calls)
 	}
 }
 
 func TestPlayerRouteError(t *testing.T) {
-	player := &fakePlayer{err: errors.New("no disc")}
-	rec := serve(t, player, http.MethodPost, "/player/disc/eject", nil)
+	tuner := &fakeTuner{err: errors.New("no disc")}
+	rec := serve(t, tuner, http.MethodPost, "/player/disc/eject", nil)
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
 	}
@@ -257,23 +257,23 @@ func TestPlayerRouteError(t *testing.T) {
 
 func TestPlayerRouteNoDisc(t *testing.T) {
 	for _, err := range []error{detect.ErrNoDisc, detect.ErrSeveralDiscs, detect.ErrNoDrive, detect.ErrSeveralDrives} {
-		player := &fakePlayer{err: fmt.Errorf("looking for a disc: %w", err)}
-		if rec := serve(t, player, http.MethodPost, "/player/disc/eject", nil); rec.Code != http.StatusConflict {
+		tuner := &fakeTuner{err: fmt.Errorf("looking for a disc: %w", err)}
+		if rec := serve(t, tuner, http.MethodPost, "/player/disc/eject", nil); rec.Code != http.StatusConflict {
 			t.Errorf("%v: status = %d, want %d", err, rec.Code, http.StatusConflict)
 		}
 	}
 }
 
 func TestPlayerRouteMPDError(t *testing.T) {
-	player := &fakePlayer{err: fmt.Errorf("error stopping playback: %w", mpdplayer.ErrMPD)}
-	if rec := serve(t, player, http.MethodPost, "/player/stop", nil); rec.Code != http.StatusBadGateway {
+	tuner := &fakeTuner{err: fmt.Errorf("error stopping playback: %w", mpdplayer.ErrMPD)}
+	if rec := serve(t, tuner, http.MethodPost, "/player/stop", nil); rec.Code != http.StatusBadGateway {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusBadGateway)
 	}
 }
 
 func TestPlayerRouteUnknownMount(t *testing.T) {
-	player := &fakePlayer{err: fmt.Errorf("NAS: %w", mpdplayer.ErrUnknownMount)}
-	if rec := serve(t, player, http.MethodPost, "/player/mounts/NAS/play", nil); rec.Code != http.StatusNotFound {
+	tuner := &fakeTuner{err: fmt.Errorf("NAS: %w", mpdplayer.ErrUnknownMount)}
+	if rec := serve(t, tuner, http.MethodPost, "/player/mounts/NAS/play", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
 }
@@ -291,7 +291,7 @@ func TestMounts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			st := state.State{Mounts: tt.mounts, Playback: &mpdplayer.Playback{}}
-			rec := serve(t, &fakePlayer{state: st}, http.MethodGet, "/player/mounts", nil)
+			rec := serve(t, &fakeTuner{state: st}, http.MethodGet, "/player/mounts", nil)
 			if rec.Code != http.StatusOK {
 				t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
 			}
@@ -356,7 +356,7 @@ func TestStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := serve(t, &fakePlayer{state: tt.state}, http.MethodGet, "/player/status", nil)
+			rec := serve(t, &fakeTuner{state: tt.state}, http.MethodGet, "/player/status", nil)
 			if rec.Code != http.StatusOK {
 				t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
 			}
@@ -386,7 +386,7 @@ func TestStatusCoverURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			st := state.State{Disc: tt.disc, Playback: &mpdplayer.Playback{State: "stop"}}
-			rec := serve(t, &fakePlayer{state: st}, http.MethodGet, "/player/status", nil)
+			rec := serve(t, &fakeTuner{state: st}, http.MethodGet, "/player/status", nil)
 			if got := rec.Body.String(); !strings.Contains(got, tt.want) {
 				t.Errorf("body = %s, want it to hold %s", got, tt.want)
 			}
@@ -426,8 +426,8 @@ func TestDiscCover(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			player := &fakePlayer{coverPath: cover}
-			rec := serve(t, player, http.MethodGet, tt.path, nil)
+			tuner := &fakeTuner{coverPath: cover}
+			rec := serve(t, tuner, http.MethodGet, tt.path, nil)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 			}
@@ -443,8 +443,8 @@ func TestDiscCover(t *testing.T) {
 			if rec.Header().Get("Last-Modified") == "" {
 				t.Error("no Last-Modified to check the cover against")
 			}
-			if want := []string{"disc_cover 9c0bf40c"}; !reflect.DeepEqual(player.calls, want) {
-				t.Errorf("calls = %v, want %v", player.calls, want)
+			if want := []string{"disc_cover 9c0bf40c"}; !reflect.DeepEqual(tuner.calls, want) {
+				t.Errorf("calls = %v, want %v", tuner.calls, want)
 			}
 		})
 	}
@@ -454,28 +454,28 @@ func TestDiscCoverErrors(t *testing.T) {
 	tests := []struct {
 		name     string
 		path     string
-		player   *fakePlayer
+		tuner    *fakeTuner
 		want     int
 		wantCall bool
 	}{
-		{"no cover", "/discs/9c0bf40c/cover", &fakePlayer{coverErr: fs.ErrNotExist}, http.StatusNotFound, true},
-		{"cover file gone", "/discs/9c0bf40c/cover", &fakePlayer{coverPath: "/nonexistent/cover.jpg"}, http.StatusNotFound, true},
-		{"MPD awaited", "/discs/9c0bf40c/cover", &fakePlayer{coverErr: mpdplayer.ErrMPD}, http.StatusBadGateway, true},
-		{"cache unreadable", "/discs/9c0bf40c/cover", &fakePlayer{coverErr: fs.ErrPermission}, http.StatusInternalServerError, true},
-		// Only a disc id reaches the player
-		{"too short", "/discs/9c0bf40/cover", &fakePlayer{}, http.StatusNotFound, false},
-		{"not hexadecimal", "/discs/9c0bf40g/cover", &fakePlayer{}, http.StatusNotFound, false},
-		{"upper case", "/discs/9C0BF40C/cover", &fakePlayer{}, http.StatusNotFound, false},
-		{"escaped path", "/discs/..%2F..%2Fetc/cover", &fakePlayer{}, http.StatusNotFound, false},
+		{"no cover", "/discs/9c0bf40c/cover", &fakeTuner{coverErr: fs.ErrNotExist}, http.StatusNotFound, true},
+		{"cover file gone", "/discs/9c0bf40c/cover", &fakeTuner{coverPath: "/nonexistent/cover.jpg"}, http.StatusNotFound, true},
+		{"MPD awaited", "/discs/9c0bf40c/cover", &fakeTuner{coverErr: mpdplayer.ErrMPD}, http.StatusBadGateway, true},
+		{"cache unreadable", "/discs/9c0bf40c/cover", &fakeTuner{coverErr: fs.ErrPermission}, http.StatusInternalServerError, true},
+		// Only a disc id reaches the tuner
+		{"too short", "/discs/9c0bf40/cover", &fakeTuner{}, http.StatusNotFound, false},
+		{"not hexadecimal", "/discs/9c0bf40g/cover", &fakeTuner{}, http.StatusNotFound, false},
+		{"upper case", "/discs/9C0BF40C/cover", &fakeTuner{}, http.StatusNotFound, false},
+		{"escaped path", "/discs/..%2F..%2Fetc/cover", &fakeTuner{}, http.StatusNotFound, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := serve(t, tt.player, http.MethodGet, tt.path, nil)
+			rec := serve(t, tt.tuner, http.MethodGet, tt.path, nil)
 			if rec.Code != tt.want {
 				t.Errorf("status = %d, want %d", rec.Code, tt.want)
 			}
-			if called := len(tt.player.calls) > 0; called != tt.wantCall {
-				t.Errorf("calls = %v, want a call: %v", tt.player.calls, tt.wantCall)
+			if called := len(tt.tuner.calls) > 0; called != tt.wantCall {
+				t.Errorf("calls = %v, want a call: %v", tt.tuner.calls, tt.wantCall)
 			}
 		})
 	}
@@ -559,16 +559,16 @@ func TestSongCover(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			player := &fakePlayer{state: state.State{Playback: tt.playback}, songCover: []byte(tt.cover), songCoverErr: tt.err}
-			rec := serve(t, player, http.MethodGet, "/player/cover"+tt.query, nil)
+			tuner := &fakeTuner{state: state.State{Playback: tt.playback}, songCover: []byte(tt.cover), songCoverErr: tt.err}
+			rec := serve(t, tuner, http.MethodGet, "/player/cover"+tt.query, nil)
 			if rec.Code != tt.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tt.want)
 			}
 			if got := rec.Header().Get("Cache-Control"); got != tt.cacheControl {
 				t.Errorf("Cache-Control = %q, want %q", got, tt.cacheControl)
 			}
-			if called := reflect.DeepEqual(player.calls, []string{"state", "song_cover MUSIC/a.flac"}); called != tt.wantCall {
-				t.Errorf("calls = %v, want the cover read: %v", player.calls, tt.wantCall)
+			if called := reflect.DeepEqual(tuner.calls, []string{"state", "song_cover MUSIC/a.flac"}); called != tt.wantCall {
+				t.Errorf("calls = %v, want the cover read: %v", tuner.calls, tt.wantCall)
 			}
 			if tt.want != http.StatusOK {
 				return
@@ -586,44 +586,44 @@ func TestSongCover(t *testing.T) {
 // Without the playback, MPD cannot be reached: neither the status nor the
 // mounts are known, the last list possibly stale.
 func TestStateWithoutPlayback(t *testing.T) {
-	player := &fakePlayer{state: state.State{Mounts: []mpdplayer.Mount{{Name: "MYUSB"}}}}
+	tuner := &fakeTuner{state: state.State{Mounts: []mpdplayer.Mount{{Name: "MYUSB"}}}}
 	for _, path := range []string{"/player/status", "/player/mounts"} {
-		if rec := serve(t, player, http.MethodGet, path, nil); rec.Code != http.StatusBadGateway {
+		if rec := serve(t, tuner, http.MethodGet, path, nil); rec.Code != http.StatusBadGateway {
 			t.Errorf("GET %s: status = %d, want %d", path, rec.Code, http.StatusBadGateway)
 		}
 	}
 }
 
 func TestPlayerRoutesArePostOnly(t *testing.T) {
-	player := &fakePlayer{}
-	if rec := serve(t, player, http.MethodGet, "/player/disc/play", nil); rec.Code != http.StatusMethodNotAllowed {
+	tuner := &fakeTuner{}
+	if rec := serve(t, tuner, http.MethodGet, "/player/disc/play", nil); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
 	}
-	if rec := serve(t, player, http.MethodPost, "/", nil); rec.Code != http.StatusNotFound {
+	if rec := serve(t, tuner, http.MethodPost, "/", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("POST / status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
-	if len(player.calls) != 0 {
-		t.Errorf("calls = %v, want none", player.calls)
+	if len(tuner.calls) != 0 {
+		t.Errorf("calls = %v, want none", tuner.calls)
 	}
 }
 
 func TestCORS(t *testing.T) {
 	origin := http.Header{"Origin": {"https://pwa.odio.love"}}
 
-	rec := serve(t, &fakePlayer{}, http.MethodPost, "/player/stop", origin)
+	rec := serve(t, &fakeTuner{}, http.MethodPost, "/player/stop", origin)
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
 		t.Errorf("Access-Control-Allow-Origin = %q, want *", got)
 	}
 
-	rec = serve(t, &fakePlayer{}, http.MethodPost, "/player/stop", nil)
+	rec = serve(t, &fakeTuner{}, http.MethodPost, "/player/stop", nil)
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Errorf("Access-Control-Allow-Origin without Origin = %q, want none", got)
 	}
 }
 
 func TestCORSPreflight(t *testing.T) {
-	player := &fakePlayer{}
-	rec := serve(t, player, http.MethodOptions, "/player/disc/eject", http.Header{"Origin": {"https://pwa.odio.love"}})
+	tuner := &fakeTuner{}
+	rec := serve(t, tuner, http.MethodOptions, "/player/disc/eject", http.Header{"Origin": {"https://pwa.odio.love"}})
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusNoContent)
 	}
@@ -633,8 +633,8 @@ func TestCORSPreflight(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
 		t.Errorf("Access-Control-Allow-Origin = %q, want *", got)
 	}
-	if len(player.calls) != 0 {
-		t.Errorf("preflight reached the player: %v", player.calls)
+	if len(tuner.calls) != 0 {
+		t.Errorf("preflight reached the tuner: %v", tuner.calls)
 	}
 }
 
@@ -648,10 +648,10 @@ func TestRunUnixSocket(t *testing.T) {
 	stale.(*net.UnixListener).SetUnlinkOnClose(false)
 	_ = stale.Close()
 
-	player := &fakePlayer{}
+	tuner := &fakeTuner{}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- NewServer(Config{Socket: socket}, player).Run(ctx) }()
+	go func() { done <- NewServer(Config{Socket: socket}, tuner).Run(ctx) }()
 
 	client := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -668,8 +668,8 @@ func TestRunUnixSocket(t *testing.T) {
 		t.Fatalf("POST over unix socket: %v", err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusAccepted || len(player.calls) != 1 {
-		t.Errorf("status = %d, calls = %v", resp.StatusCode, player.calls)
+	if resp.StatusCode != http.StatusAccepted || len(tuner.calls) != 1 {
+		t.Errorf("status = %d, calls = %v", resp.StatusCode, tuner.calls)
 	}
 	if fi, err := os.Stat(socket); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("socket mode = %v, err = %v, want 0600", fi.Mode().Perm(), err)
@@ -685,7 +685,7 @@ func TestRunUnixSocket(t *testing.T) {
 }
 
 func TestRunWithoutListener(t *testing.T) {
-	if err := NewServer(Config{}, &fakePlayer{}).Run(context.Background()); err == nil {
+	if err := NewServer(Config{}, &fakeTuner{}).Run(context.Background()); err == nil {
 		t.Error("Run() without port nor socket succeeded")
 	}
 }
@@ -710,7 +710,7 @@ func TestServeStopsWhenAListenerFails(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- NewServer(Config{}, &fakePlayer{}).serve(context.Background(), []net.Listener{tcp, failingListener{broken}})
+		done <- NewServer(Config{}, &fakeTuner{}).serve(context.Background(), []net.Listener{tcp, failingListener{broken}})
 	}()
 	select {
 	case err := <-done:

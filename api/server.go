@@ -17,8 +17,8 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
-// Player is the disc player driven by the API.
-type Player interface {
+// Tuner is the stateful player driven by the API.
+type Tuner interface {
 	PlayDisc(drive string) error  // play the disc in drive, "" for the drive holding an audio disc
 	StopDisc() error              // stop playback when the disc is playing
 	ClearDisc() error             // stop the disc and remove its tracks from the queue
@@ -60,12 +60,12 @@ type Server struct {
 	config Config
 }
 
-func NewServer(cfg Config, player Player) *Server {
+func NewServer(cfg Config, tuner Tuner) *Server {
 	server := &Server{
 		mux:    http.NewServeMux(),
 		config: cfg,
 	}
-	server.registerPlayerRoutes(player)
+	server.registerPlayerRoutes(tuner)
 	return server
 }
 

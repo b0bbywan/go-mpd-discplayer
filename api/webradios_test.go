@@ -17,8 +17,8 @@ var jsonHeader = http.Header{"Content-Type": {"application/json"}}
 
 func TestListWebradios(t *testing.T) {
 	fip := webradios.Webradio{URL: "https://radio.example/fip", Name: "FIP", Country: "France", Bitrate: 128}
-	player := &fakePlayer{state: state.State{Webradios: []webradios.Webradio{fip, {URL: "http://added.example/"}}}}
-	rec := serve(t, player, http.MethodGet, "/player/webradios", nil)
+	tuner := &fakeTuner{state: state.State{Webradios: []webradios.Webradio{fip, {URL: "http://added.example/"}}}}
+	rec := serve(t, tuner, http.MethodGet, "/player/webradios", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
@@ -42,12 +42,12 @@ func TestListWebradios(t *testing.T) {
 		t.Errorf("body = %v,\nwant %v", got, want)
 	}
 
-	player.state.Webradios = []webradios.Webradio{}
-	if rec := serve(t, player, http.MethodGet, "/player/webradios", nil); rec.Body.String() != "[]\n" {
+	tuner.state.Webradios = []webradios.Webradio{}
+	if rec := serve(t, tuner, http.MethodGet, "/player/webradios", nil); rec.Body.String() != "[]\n" {
 		t.Errorf("body = %q without webradios, want []", rec.Body.String())
 	}
-	player.state.Webradios = nil
-	if rec := serve(t, player, http.MethodGet, "/player/webradios", nil); rec.Code != http.StatusNotFound {
+	tuner.state.Webradios = nil
+	if rec := serve(t, tuner, http.MethodGet, "/player/webradios", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d without the playlist folder, want %d", rec.Code, http.StatusNotFound)
 	}
 }
@@ -75,13 +75,13 @@ func TestWebradioRoutes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("%s %s %v", tt.method, tt.path, tt.err), func(t *testing.T) {
-			player := &fakePlayer{err: tt.err}
-			rec := serveBody(t, player, tt.method, tt.path, jsonHeader, tt.body)
+			tuner := &fakeTuner{err: tt.err}
+			rec := serveBody(t, tuner, tt.method, tt.path, jsonHeader, tt.body)
 			if rec.Code != tt.want {
 				t.Errorf("status = %d, want %d: %s", rec.Code, tt.want, rec.Body.String())
 			}
-			if !reflect.DeepEqual(player.calls, []string{tt.call}) {
-				t.Errorf("calls = %v, want %q", player.calls, tt.call)
+			if !reflect.DeepEqual(tuner.calls, []string{tt.call}) {
+				t.Errorf("calls = %v, want %q", tuner.calls, tt.call)
 			}
 			if tt.err == nil && tt.body != "" {
 				var saved webradioResponse
@@ -109,18 +109,18 @@ func TestWebradioValidation(t *testing.T) {
 		`{"name": "A", "url": "https://radio.example/", "homepage": "radio.example"}`,
 		`{"name": "A", "url": "https://radio.example/", "bitrate": -1}`,
 	} {
-		player := &fakePlayer{}
+		tuner := &fakeTuner{}
 		for _, route := range []struct{ method, path string }{
 			{http.MethodPost, "/player/webradios"},
 			{http.MethodPut, "/player/webradios/0123456789abcdef"},
 		} {
-			rec := serveBody(t, player, route.method, route.path, jsonHeader, body)
+			rec := serveBody(t, tuner, route.method, route.path, jsonHeader, body)
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("%s %s: status = %d, want %d", route.method, strings.ReplaceAll(body, "\n", `\n`), rec.Code, http.StatusBadRequest)
 			}
 		}
-		if len(player.calls) != 0 {
-			t.Errorf("calls = %v, want none", player.calls)
+		if len(tuner.calls) != 0 {
+			t.Errorf("calls = %v, want none", tuner.calls)
 		}
 	}
 }
@@ -135,8 +135,8 @@ func TestPatchWebradioValidation(t *testing.T) {
 		`{"bitrate": "128"}`,
 		`[]`,
 	} {
-		player := &fakePlayer{}
-		rec := serveBody(t, player, http.MethodPatch, "/player/webradios/0123456789abcdef", jsonHeader, body)
+		tuner := &fakeTuner{}
+		rec := serveBody(t, tuner, http.MethodPatch, "/player/webradios/0123456789abcdef", jsonHeader, body)
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status = %d, want %d", strings.ReplaceAll(body, "\n", `\n`), rec.Code, http.StatusBadRequest)
 		}

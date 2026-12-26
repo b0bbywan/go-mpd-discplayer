@@ -74,11 +74,11 @@ type discResponse struct {
 // reached: the state does not know them.
 var errNoPlayback = fmt.Errorf("%w: no connection to MPD", mpdplayer.ErrMPD)
 
-func (s *Server) registerPlayerRoutes(p Player) {
+func (s *Server) registerPlayerRoutes(t Tuner) {
 	s.mux.HandleFunc(
 		"GET /player/status",
 		func(w http.ResponseWriter, r *http.Request) {
-			st := p.State()
+			st := t.State()
 			if st.Playback == nil {
 				WriteError(w, errNoPlayback)
 				return
@@ -89,7 +89,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 	s.mux.HandleFunc(
 		"GET /player/cover",
 		func(w http.ResponseWriter, r *http.Request) {
-			st := p.State()
+			st := t.State()
 			if st.Playback == nil {
 				WriteError(w, errNoPlayback)
 				return
@@ -100,7 +100,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 				http.NotFound(w, r)
 				return
 			}
-			cover, err := p.SongCover(st.Playback.File)
+			cover, err := t.SongCover(st.Playback.File)
 			if errors.Is(err, mpdplayer.ErrNoCover) {
 				noSongCover(w, r)
 				return
@@ -120,7 +120,7 @@ func (s *Server) registerPlayerRoutes(p Player) {
 				http.NotFound(w, r)
 				return
 			}
-			path, err := p.DiscCover(id)
+			path, err := t.DiscCover(id)
 			if err != nil {
 				handleFileError(w, r, err)
 				return
@@ -130,46 +130,46 @@ func (s *Server) registerPlayerRoutes(p Player) {
 	)
 	s.mux.HandleFunc(
 		"POST /player/play",
-		withAction(p.Play),
+		withAction(t.Play),
 	)
 	s.mux.HandleFunc(
 		"POST /player/pause",
-		withAction(p.Pause),
+		withAction(t.Pause),
 	)
 	s.mux.HandleFunc(
 		"POST /player/next",
-		withAction(p.Next),
+		withAction(t.Next),
 	)
 	s.mux.HandleFunc(
 		"POST /player/previous",
-		withAction(p.Previous),
+		withAction(t.Previous),
 	)
 	s.mux.HandleFunc(
 		"POST /player/stop",
-		withAction(p.Stop),
+		withAction(t.Stop),
 	)
 
 	s.mux.HandleFunc(
 		"POST /player/disc/play",
-		withDisc(p.PlayDisc),
+		withDisc(t.PlayDisc),
 	)
 	s.mux.HandleFunc(
 		"POST /player/disc/stop",
-		withAction(p.StopDisc),
+		withAction(t.StopDisc),
 	)
 	s.mux.HandleFunc(
 		"POST /player/disc/clear",
-		withAction(p.ClearDisc),
+		withAction(t.ClearDisc),
 	)
 	s.mux.HandleFunc(
 		"POST /player/disc/eject",
-		withDisc(p.EjectDisc),
+		withDisc(t.EjectDisc),
 	)
 
 	s.mux.HandleFunc(
 		"GET /player/mounts",
 		func(w http.ResponseWriter, r *http.Request) {
-			st := p.State()
+			st := t.State()
 			if st.Playback == nil {
 				WriteError(w, errNoPlayback)
 				return
@@ -179,25 +179,25 @@ func (s *Server) registerPlayerRoutes(p Player) {
 	)
 	s.mux.HandleFunc(
 		"POST /player/mounts/{name}/play",
-		withMount(p.PlayMount),
+		withMount(t.PlayMount),
 	)
 	s.mux.HandleFunc(
 		"POST /player/mounts/{name}/stop",
-		withMount(p.StopMount),
+		withMount(t.StopMount),
 	)
 	s.mux.HandleFunc(
 		"POST /player/mounts/{name}/clear",
-		withMount(p.ClearMount),
+		withMount(t.ClearMount),
 	)
 	s.mux.HandleFunc(
 		"POST /player/mounts/{name}/eject",
-		withMount(p.EjectMount),
+		withMount(t.EjectMount),
 	)
 
 	s.mux.HandleFunc(
 		"GET /player/webradios",
 		func(w http.ResponseWriter, r *http.Request) {
-			list := p.State().Webradios
+			list := t.State().Webradios
 			if list == nil {
 				WriteError(w, webradios.ErrNoFolder)
 				return
@@ -208,28 +208,28 @@ func (s *Server) registerPlayerRoutes(p Player) {
 	s.mux.HandleFunc(
 		"POST /player/webradios",
 		withBody((*webradios.Webradio).Validate, func(w http.ResponseWriter, r *http.Request, req *webradios.Webradio) {
-			saved, err := p.AddWebradio(*req)
+			saved, err := t.AddWebradio(*req)
 			writeWebradio(w, saved, err, http.StatusCreated)
 		}),
 	)
 	s.mux.HandleFunc(
 		"PUT /player/webradios/{id}",
 		withBody((*webradios.Webradio).Validate, func(w http.ResponseWriter, r *http.Request, req *webradios.Webradio) {
-			saved, err := p.UpdateWebradio(r.PathValue("id"), *req)
+			saved, err := t.UpdateWebradio(r.PathValue("id"), *req)
 			writeWebradio(w, saved, err, http.StatusOK)
 		}),
 	)
 	s.mux.HandleFunc(
 		"PATCH /player/webradios/{id}",
 		withBody(nil, func(w http.ResponseWriter, r *http.Request, req *json.RawMessage) {
-			saved, err := p.PatchWebradio(r.PathValue("id"), patchWebradio(*req))
+			saved, err := t.PatchWebradio(r.PathValue("id"), patchWebradio(*req))
 			writeWebradio(w, saved, err, http.StatusOK)
 		}),
 	)
 	s.mux.HandleFunc(
 		"DELETE /player/webradios/{id}",
 		func(w http.ResponseWriter, r *http.Request) {
-			if err := p.RemoveWebradio(r.PathValue("id")); err != nil {
+			if err := t.RemoveWebradio(r.PathValue("id")); err != nil {
 				WriteError(w, err)
 				return
 			}
@@ -239,14 +239,14 @@ func (s *Server) registerPlayerRoutes(p Player) {
 	s.mux.HandleFunc(
 		"POST /player/webradios/{id}/play",
 		func(w http.ResponseWriter, r *http.Request) {
-			handleActionError(w, p.PlayWebradio(r.PathValue("id")))
+			handleActionError(w, t.PlayWebradio(r.PathValue("id")))
 		},
 	)
 
 	s.mux.HandleFunc(
 		"POST /player/stream/play",
 		withBody(validateStream, func(w http.ResponseWriter, r *http.Request, req *webradios.Webradio) {
-			handleActionError(w, p.PlayStream(*req))
+			handleActionError(w, t.PlayStream(*req))
 		}),
 	)
 }

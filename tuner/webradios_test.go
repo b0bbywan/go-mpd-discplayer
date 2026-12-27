@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/b0bbywan/go-mpd-discplayer/state"
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
@@ -206,6 +207,33 @@ func TestReportPlay(t *testing.T) {
 				t.Errorf("reported = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+// The state keeps the webradio played, which MPD only knows the URL of.
+func TestPlayStreamState(t *testing.T) {
+	client := &fakeClient{Fail: map[string]bool{}}
+	tu := newTestTuner(client, &fakeMounter{})
+	found := webradios.Webradio{URL: "https://c.example/live", Name: "C", Image: "https://c.example/logo.png"}
+	sub := tu.Subscribe()
+	defer sub.Close()
+	if err := tu.PlayStream(found); err != nil {
+		t.Fatal(err)
+	}
+	if got := tu.State().Stream; got == nil || !reflect.DeepEqual(*got, found) {
+		t.Errorf("stream = %+v, want %+v", got, found)
+	}
+	if !sub.Take()[state.PlaybackChanged] {
+		t.Error("no playback event for the webradio played")
+	}
+
+	// The previous one still plays
+	client.Fail["StartPlayback"] = true
+	if err := tu.PlayStream(radioA); err == nil {
+		t.Fatal("PlayStream() error = nil")
+	}
+	if got := tu.State().Stream; got == nil || got.URL != found.URL {
+		t.Errorf("stream = %+v after a failure, want %+v", got, found)
 	}
 }
 

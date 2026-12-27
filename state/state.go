@@ -47,6 +47,27 @@ type State struct {
 	// Webradios are the ones of the webradio playlist, nil when its folder is
 	// unknown.
 	Webradios []webradios.Webradio
+	// Stream is the last webradio the tuner has started, saved or not, nil
+	// before the first one. MPD may play something else since.
+	Stream *webradios.Webradio
+}
+
+// PlayingWebradio is the webradio of the current stream: the one saved with its
+// URL, else the one the tuner has started. It is nil for a stream started by
+// another client, and without a stream.
+func (st State) PlayingWebradio() *webradios.Webradio {
+	if st.Playback == nil || st.Playback.Source != mpdplayer.SourceStream {
+		return nil
+	}
+	for i, w := range st.Webradios {
+		if w.URL == st.Playback.URL {
+			return &st.Webradios[i]
+		}
+	}
+	if st.Stream != nil && st.Stream.URL == st.Playback.URL {
+		return st.Stream
+	}
+	return nil
 }
 
 // Store holds the current State and tells its subscribers of each change.
@@ -84,6 +105,12 @@ func (s *Store) SetPlayback(pb *mpdplayer.Playback) {
 // SetWebradios replaces the webradios.
 func (s *Store) SetWebradios(list []webradios.Webradio) {
 	s.update(WebradiosChanged, func(st *State) { st.Webradios = list })
+}
+
+// SetStream replaces the last webradio started. It tells of a change of the
+// playback, whose name and cover it gives.
+func (s *Store) SetStream(w *webradios.Webradio) {
+	s.update(PlaybackChanged, func(st *State) { st.Stream = w })
 }
 
 // update applies change to a copy of the state, then publishes event once the

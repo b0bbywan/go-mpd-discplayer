@@ -436,7 +436,7 @@ func PlaybackCoverURL(st state.State) *string {
 		}
 		return DiscCoverURL(st.Disc)
 	case mpdplayer.SourceStream:
-		return webradioLogo(st.Webradios, pb.URL)
+		return webradioLogo(st.PlayingWebradio())
 	}
 	version := songCoverVersion(pb)
 	if version == "" {
@@ -446,16 +446,14 @@ func PlaybackCoverURL(st state.State) *string {
 	return &url
 }
 
-// webradioLogo is the URL of the logo of the webradio of the stream url, nil
-// without one. Another client may have written anything in the playlist, so
-// only an http or https URL is kept.
-func webradioLogo(list []webradios.Webradio, url string) *string {
-	for _, w := range list {
-		if w.URL == url && webradios.IsWebURL(w.Image) {
-			return &w.Image
-		}
+// webradioLogo is the URL of the logo of w, nil without one. Another client may
+// have written anything in the playlist, and the logo of a stream to play is not
+// checked, so only an http or https URL is kept.
+func webradioLogo(w *webradios.Webradio) *string {
+	if w == nil || !webradios.IsWebURL(w.Image) {
+		return nil
 	}
-	return nil
+	return &w.Image
 }
 
 // songCoverVersion identifies the cover of the current song, "" when it is not

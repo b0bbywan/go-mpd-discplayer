@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/b0bbywan/go-mpd-discplayer/mpdplayer"
+	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
 func TestStoreZeroValue(t *testing.T) {
@@ -31,6 +32,33 @@ func TestStoreUpdate(t *testing.T) {
 	want := State{Disc: disc, Mounts: mounts, Playback: pb}
 	if got := s.Load(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
+}
+
+func TestPlayingWebradio(t *testing.T) {
+	const url = "https://radio.example/live"
+	saved := webradios.Webradio{URL: url, Name: "Saved"}
+	started := &webradios.Webradio{URL: url, Name: "Started"}
+	stream := &mpdplayer.Playback{Source: mpdplayer.SourceStream, URL: url}
+	tests := []struct {
+		name string
+		st   State
+		want string
+	}{
+		{"saved", State{Playback: stream, Webradios: []webradios.Webradio{saved}, Stream: started}, "Saved"},
+		{"not saved", State{Playback: stream, Stream: started}, "Started"},
+		{"started by another client", State{Playback: &mpdplayer.Playback{Source: mpdplayer.SourceStream, URL: "https://other.example/live"}, Stream: started}, ""},
+		{"no longer a stream", State{Playback: &mpdplayer.Playback{Source: mpdplayer.SourceDisc}, Stream: started}, ""},
+		{"MPD unreachable", State{Stream: started}, ""},
+	}
+	for _, tt := range tests {
+		got := ""
+		if w := tt.st.PlayingWebradio(); w != nil {
+			got = w.Name
+		}
+		if got != tt.want {
+			t.Errorf("%s: PlayingWebradio() = %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }
 

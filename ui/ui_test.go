@@ -88,6 +88,23 @@ func TestPageWebradioEditImage(t *testing.T) {
 	}
 }
 
+// The edit button has the same id whether its webradio is playing or not.
+// Without one, the update of the page makes it out of the play button that goes
+// away, whose htmx listener stays: editing would play the webradio again.
+func TestPageWebradioEditID(t *testing.T) {
+	fip := webradios.Webradio{URL: "https://radio.example/fip", Name: "FIP"}
+	tuner := &fakeTuner{}
+	tuner.SetWebradios([]webradios.Webradio{fip})
+	h := newTestHandler(tuner)
+	for _, state := range []string{"stop", "play"} {
+		tuner.SetPlayback(&mpdplayer.Playback{State: state, Source: mpdplayer.SourceStream, URL: fip.URL, Length: 1})
+		body := get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
+		if !strings.Contains(body, `id="edit-`+fip.ID()+`"`) {
+			t.Errorf("%s: no id on the edit button:\n%s", state, body)
+		}
+	}
+}
+
 func TestBasePath(t *testing.T) {
 	unix, tcp := &net.UnixAddr{Net: "unix"}, &net.TCPAddr{}
 	tests := []struct {

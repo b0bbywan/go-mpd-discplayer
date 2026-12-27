@@ -17,7 +17,7 @@
     {{- if not .Playing}}
     <button type="button" class="button primary" aria-label="Play {{.Name}}" title="Play" hx-post="player/webradios/{{.ID}}/play" hx-swap="none">{{template "icon-play"}}</button>
     {{- end}}
-    <button type="button" class="button" aria-label="Edit {{.Name}}" title="Edit" data-edit-webradio="{{.ID}}" data-name="{{.Name}}" data-url="{{.URL}}" data-image="{{.Image}}">{{template "icon-edit"}}</button>
+    <button type="button" id="edit-{{.ID}}" class="button" aria-label="Edit {{.Name}}" title="Edit" data-edit-webradio="{{.ID}}" data-name="{{.Name}}" data-url="{{.URL}}" data-image="{{.Image}}">{{template "icon-edit"}}</button>
   </li>
   {{- end}}
 </ul>

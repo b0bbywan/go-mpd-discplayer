@@ -19,8 +19,8 @@ import (
 // client is gone ends.
 const pingInterval = 15 * time.Second
 
-// Player is the player the page shows.
-type Player interface {
+// Tuner is the stateful player the page shows.
+type Tuner interface {
 	State() state.State
 	Subscribe() *state.Subscriber // the changes of State
 }
@@ -32,11 +32,11 @@ type Router interface {
 
 // UI serves the page.
 type UI struct {
-	player Player
+	tuner Tuner
 }
 
-func New(player Player) *UI {
-	return &UI{player: player}
+func New(tuner Tuner) *UI {
+	return &UI{tuner: tuner}
 }
 
 // RegisterRoutes registers the page at the root: the URLs of the web API, the
@@ -87,7 +87,7 @@ type pageView struct {
 }
 
 func (u *UI) page(w http.ResponseWriter, r *http.Request) {
-	st := u.player.State()
+	st := u.tuner.State()
 	view := pageView{Base: basePath(r), Sections: map[string]any{}}
 	view.Hostname, _ = os.Hostname()
 	for _, s := range sections {
@@ -112,7 +112,7 @@ func (u *UI) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 
 	// Before the first sections, not to miss a change made meanwhile
-	sub := u.player.Subscribe()
+	sub := u.tuner.Subscribe()
 	defer sub.Close()
 	if err := u.send(w, sections); err != nil {
 		return
@@ -148,7 +148,7 @@ func (u *UI) events(w http.ResponseWriter, r *http.Request) {
 // send writes an SSE event for each of changed, rendered from the current
 // state. It fails when the client is gone.
 func (u *UI) send(w http.ResponseWriter, changed []section) error {
-	st := u.player.State()
+	st := u.tuner.State()
 	for _, s := range changed {
 		var buf bytes.Buffer
 		if err := templates.ExecuteTemplate(&buf, s.name, s.view(st)); err != nil {

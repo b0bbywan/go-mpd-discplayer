@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/b0bbywan/go-mpd-discplayer/state"
@@ -41,10 +42,13 @@ type Router interface {
 // UI serves the page.
 type UI struct {
 	tuner Tuner
+
+	countriesMu sync.Mutex
+	countries   map[string]map[string]string // names by code, by directory
 }
 
 func New(tuner Tuner) *UI {
-	return &UI{tuner: tuner}
+	return &UI{tuner: tuner, countries: map[string]map[string]string{}}
 }
 
 // RegisterRoutes registers the page at the root: the URLs of the web API, the

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"net"
 	"net/http"
@@ -27,6 +28,9 @@ type fakeTuner struct {
 	// directory and query are the ones of the last search
 	directory string
 	query     webradios.Query
+	// valuesErr fails the values only, asked valuesCalls times
+	valuesErr   error
+	valuesCalls int
 }
 
 func (f *fakeTuner) State() state.State { return f.Load() }
@@ -39,7 +43,8 @@ func (f *fakeTuner) SearchWebradios(_ context.Context, directory string, q webra
 }
 
 func (f *fakeTuner) WebradioFilterValues(context.Context, string, webradios.Filter, webradios.FilterQuery) ([]webradios.FilterValue, bool, error) {
-	return f.values, f.more, f.err
+	f.valuesCalls++
+	return f.values, f.more, cmp.Or(f.err, f.valuesErr)
 }
 
 func newTestHandler(tuner Tuner) http.Handler {

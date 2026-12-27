@@ -79,6 +79,7 @@ func (t *Tuner) startWebradio(w webradios.Webradio, start func() error) error {
 	if err := start(); err != nil {
 		return err
 	}
+	t.store.SetStream(&w)
 	// Not waited for: the playback does not depend on the directories
 	t.wg.Go(func() { t.player.ReportPlay(t.ctx, w) })
 	return nil

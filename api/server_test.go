@@ -512,6 +512,7 @@ func TestPlaybackCoverURL(t *testing.T) {
 		{URL: "https://radio.example/live", Image: "https://radio.example/logo.png"},
 		{URL: "https://other.example/live", Image: "logo.webp"},
 	}
+	started := &webradios.Webradio{URL: "https://started.example/live", Image: "https://started.example/logo.png"}
 	song := mpdplayer.Playback{Source: mpdplayer.SourceLibrary, File: "a.flac", Modified: "2026-12-06T20:00:00Z"}
 	songURL := "player/cover?v=" + songCoverVersion(song)
 	tests := []struct {
@@ -520,6 +521,7 @@ func TestPlaybackCoverURL(t *testing.T) {
 		disc *state.Disc
 		want string
 	}{
+		{"webradio not saved", mpdplayer.Playback{Source: mpdplayer.SourceStream, URL: started.URL}, disc, started.Image},
 		{"disc", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, disc, *DiscCoverURL(disc)},
 		{"disc without cover", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, &state.Disc{}, ""},
 		{"disc gone", mpdplayer.Playback{Source: mpdplayer.SourceDisc, File: "cdda:///1"}, nil, ""},
@@ -533,7 +535,7 @@ func TestPlaybackCoverURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ""
-			if url := PlaybackCoverURL(state.State{Playback: &tt.pb, Disc: tt.disc, Webradios: list}); url != nil {
+			if url := PlaybackCoverURL(state.State{Playback: &tt.pb, Disc: tt.disc, Webradios: list, Stream: started}); url != nil {
 				got = *url
 			}
 			if got != tt.want {

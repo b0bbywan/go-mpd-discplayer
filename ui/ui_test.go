@@ -16,13 +16,13 @@ import (
 	"github.com/b0bbywan/go-mpd-discplayer/webradios"
 )
 
-type fakePlayer struct{ state.Store }
+type fakeTuner struct{ state.Store }
 
-func (p *fakePlayer) State() state.State { return p.Load() }
+func (f *fakeTuner) State() state.State { return f.Load() }
 
-func newTestHandler(player Player) http.Handler {
+func newTestHandler(tuner Tuner) http.Handler {
 	mux := http.NewServeMux()
-	New(player).RegisterRoutes(mux)
+	New(tuner).RegisterRoutes(mux)
 	return mux
 }
 
@@ -34,15 +34,15 @@ func get(t *testing.T, h http.Handler, r *http.Request) *httptest.ResponseRecord
 }
 
 func TestPage(t *testing.T) {
-	player := &fakePlayer{}
-	player.SetPlayback(&mpdplayer.Playback{
+	tuner := &fakeTuner{}
+	tuner.SetPlayback(&mpdplayer.Playback{
 		State: "play", Source: mpdplayer.SourceMount, Mount: "MY KEY", File: "MY KEY/a.flac",
 		Title: "<script>alert(1)</script>", Position: 1, Length: 2,
 	})
-	player.SetMounts([]mpdplayer.Mount{{Name: "MY KEY"}, {Name: "a/b?"}})
-	player.SetDisc(&state.Disc{Device: "/dev/sr0", Status: state.Ready, Album: "The Album"})
+	tuner.SetMounts([]mpdplayer.Mount{{Name: "MY KEY"}, {Name: "a/b?"}})
+	tuner.SetDisc(&state.Disc{Device: "/dev/sr0", Status: state.Ready, Album: "The Album"})
 
-	rec := get(t, newTestHandler(player), httptest.NewRequest(http.MethodGet, "/", nil))
+	rec := get(t, newTestHandler(tuner), httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
@@ -63,13 +63,13 @@ func TestPage(t *testing.T) {
 
 // The stream form saves webradios once their playlist is known.
 func TestPageStreamForm(t *testing.T) {
-	player := &fakePlayer{}
-	h := newTestHandler(player)
+	tuner := &fakeTuner{}
+	h := newTestHandler(tuner)
 	body := get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 	if !strings.Contains(body, `hx-post="player/stream/play"`) || strings.Contains(body, `name="name"`) {
 		t.Errorf("not the plain stream form without webradios:\n%s", body)
 	}
-	player.SetWebradios([]webradios.Webradio{})
+	tuner.SetWebradios([]webradios.Webradio{})
 	body = get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 	for _, want := range []string{`hx-post="player/webradios"`, `name="name"`, `name="image"`, `sse-swap="webradios"`} {
 		if !strings.Contains(body, want) {
@@ -80,9 +80,9 @@ func TestPageStreamForm(t *testing.T) {
 
 // The edit button of a webradio gives the form its logo, to keep or change.
 func TestPageWebradioEditImage(t *testing.T) {
-	player := &fakePlayer{}
-	player.SetWebradios([]webradios.Webradio{{URL: "https://radio.example/fip", Name: "FIP", Image: "https://radio.example/fip.png"}})
-	body := get(t, newTestHandler(player), httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
+	tuner := &fakeTuner{}
+	tuner.SetWebradios([]webradios.Webradio{{URL: "https://radio.example/fip", Name: "FIP", Image: "https://radio.example/fip.png"}})
+	body := get(t, newTestHandler(tuner), httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 	if !strings.Contains(body, `data-image="https://radio.example/fip.png"`) {
 		t.Errorf("no logo on the edit button:\n%s", body)
 	}
@@ -116,7 +116,7 @@ func TestBasePath(t *testing.T) {
 }
 
 func TestStatic(t *testing.T) {
-	h := newTestHandler(&fakePlayer{})
+	h := newTestHandler(&fakeTuner{})
 	r := httptest.NewRequest(http.MethodGet, "/static/ui.js", nil)
 	rec := get(t, h, r)
 	etag := rec.Header().Get("ETag")
@@ -136,7 +136,7 @@ func TestStatic(t *testing.T) {
 
 // The files the page names are all served.
 func TestPageFiles(t *testing.T) {
-	h := newTestHandler(&fakePlayer{})
+	h := newTestHandler(&fakeTuner{})
 	body := get(t, h, httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 	files := 0
 	for _, part := range strings.Split(body, `"static/`)[1:] {
@@ -152,8 +152,8 @@ func TestPageFiles(t *testing.T) {
 }
 
 func TestEvents(t *testing.T) {
-	player := &fakePlayer{}
-	srv := httptest.NewServer(newTestHandler(player))
+	tuner := &fakeTuner{}
+	srv := httptest.NewServer(newTestHandler(tuner))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -202,13 +202,13 @@ func TestEvents(t *testing.T) {
 	}
 
 	check("on connection", "player", "disc", "mounts", "webradios")
-	player.SetDisc(&state.Disc{Device: "/dev/sr0"})
+	tuner.SetDisc(&state.Disc{Device: "/dev/sr0"})
 	check("for the disc", "player", "disc")
-	player.SetWebradios([]webradios.Webradio{{URL: "https://radio.example/", Name: "My radio"}})
+	tuner.SetWebradios([]webradios.Webradio{{URL: "https://radio.example/", Name: "My radio"}})
 	check("for the webradios", "player", "webradios")
-	player.SetPlayback(&mpdplayer.Playback{State: "stop"})
+	tuner.SetPlayback(&mpdplayer.Playback{State: "stop"})
 	check("for the playback", "player", "disc", "mounts", "webradios")
-	player.SetMounts([]mpdplayer.Mount{{Name: "MUSIC"}})
+	tuner.SetMounts([]mpdplayer.Mount{{Name: "MUSIC"}})
 	check("for the mounts", "mounts")
 	if !strings.Contains(data, "MUSIC") {
 		t.Error("the mounts sent are not the ones of the state")
@@ -229,9 +229,9 @@ func TestWriteEvent(t *testing.T) {
 
 func playerPage(t *testing.T, pb *mpdplayer.Playback) string {
 	t.Helper()
-	player := &fakePlayer{}
-	player.SetPlayback(pb)
-	return get(t, newTestHandler(player), httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
+	tuner := &fakeTuner{}
+	tuner.SetPlayback(pb)
+	return get(t, newTestHandler(tuner), httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 }
 
 // The name of a USB storage is cut, not the column of the player stretched.

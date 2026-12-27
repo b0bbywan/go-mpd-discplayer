@@ -71,12 +71,15 @@ func (u *UI) search(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, err)
 		return
 	}
-	found, more, err := u.tuner.SearchWebradios(r.Context(), r.PathValue("directory"), q)
+	directory := r.PathValue("directory")
+	found, more, err := u.tuner.SearchWebradios(r.Context(), directory, q)
 	if err != nil {
 		api.WriteError(w, err)
 		return
 	}
-	view, err := newResultsView(u.tuner.State(), found, q.Offset, nextPage(r, q.Limit, q.Offset, more))
+	st := u.tuner.State()
+	found = u.savedFirst(r.Context(), directory, q, st.Webradios, found)
+	view, err := newResultsView(st, found, q.Offset, nextPage(r, q.Limit, q.Offset, more))
 	if err != nil {
 		api.WriteError(w, err)
 		return

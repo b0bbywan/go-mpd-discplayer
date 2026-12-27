@@ -103,7 +103,7 @@ func newPlayerView(st state.State, now time.Time) playerView {
 	case mpdplayer.SourceStream:
 		v.Source, v.Icon = "Webradio", "radio"
 		// The station is the title, what it plays comes and goes under it
-		v.Title = cmp.Or(webradioName(st.Webradios, pb.URL), pb.Name, streamHost(pb.URL))
+		v.Title = cmp.Or(webradioName(st.PlayingWebradio()), pb.Name, streamHost(pb.URL))
 		v.Details = join(pb.Artist, pb.Title)
 		v.Live = !v.Stopped
 	default:
@@ -140,15 +140,13 @@ func newProgressView(pb mpdplayer.Playback, now time.Time) *progressView {
 	return p
 }
 
-// webradioName is the name of the webradio of the stream url, "" for another
-// stream. The name the stream sends may differ.
-func webradioName(list []webradios.Webradio, url string) string {
-	for _, w := range list {
-		if w.URL == url {
-			return w.Name
-		}
+// webradioName is the name of w, "" without one. The name the stream sends may
+// differ.
+func webradioName(w *webradios.Webradio) string {
+	if w == nil {
+		return ""
 	}
-	return ""
+	return w.Name
 }
 
 // streamHost is the host of a stream, or its whole URL when it has none.

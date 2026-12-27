@@ -122,6 +122,11 @@ func TestWebradiosView(t *testing.T) {
 	if got := newPlayerView(st, time.Now()); got.Title != "FIP" || got.Cover != fip.Image {
 		t.Errorf("player title %q, cover %q, want the name and logo of the webradio", got.Title, got.Cover)
 	}
+	// Played without being saved
+	st.Webradios, st.Stream = nil, &fip
+	if got := newPlayerView(st, time.Now()); got.Title != "FIP" || got.Cover != fip.Image {
+		t.Errorf("player title %q, cover %q, want the name and logo of the webradio played", got.Title, got.Cover)
+	}
 	if got := newWebradiosView(state.State{}); got.Available {
 		t.Error("webradios available without their playlist")
 	}

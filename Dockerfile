@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-ARG GO_VERSION=1.24.0
+# From go.mod, through the Makefile
+ARG GO_VERSION
 
 # ── Builder base images ────────────────────────────────────────────────────────
 # From b0bbywan/odio-ci images/pins.env (v1.3.0). ARM runs natively under QEMU,
@@ -10,36 +11,26 @@ FROM debian:trixie-slim AS base-amd64
 FROM debian:trixie-slim AS base-arm64
 FROM vascoguita/raspios:armhf-trixie-2026-10-06@sha256:ed54fb40af4933b19225c3aff46efb588df7184fde55df76ba76e896d994a353 AS base-arm
 
+# Alpine for its armv6 image, which the Debian one lacks. Only the Go toolchain is
+# taken from it, and it does not depend on the libc.
+FROM golang:${GO_VERSION}-alpine AS golang
+
 # ── Builder ───────────────────────────────────────────────────────────────────
 ARG TARGETARCH
 FROM base-${TARGETARCH} AS builder
 
-ARG GO_VERSION
 ARG VERSION=dev
 ARG TARGETARCH
 ARG TARGETVARIANT
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    wget \
     ca-certificates \
     gcc \
     libc6-dev \
     libudev-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Go for the running architecture.
-# For ARM targets, Docker runs the image natively via QEMU binfmt_misc —
-# uname -m returns the actual target arch, so no cross-compiler is needed.
-RUN set -eux; \
-    GOARCH=$(case "$(uname -m)" in \
-        x86_64)  echo "amd64"  ;; \
-        aarch64) echo "arm64"  ;; \
-        arm*)    echo "armv6l" ;; \
-        *)       uname -m ;; \
-    esac); \
-    wget -q "https://go.dev/dl/go${GO_VERSION}.linux-${GOARCH}.tar.gz" -O /tmp/go.tar.gz && \
-    tar -C /usr/local -xzf /tmp/go.tar.gz && \
-    rm /tmp/go.tar.gz
+COPY --from=golang /usr/local/go /usr/local/go
 
 ENV PATH="/usr/local/go/bin:$PATH"
 ENV GOPATH="/go"

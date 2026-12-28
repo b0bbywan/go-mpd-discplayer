@@ -3,6 +3,8 @@ VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev
 # into 0.9.08_gabc1234, which sorts above 0.9.1: spell it 0.9.0.r8.gabc1234
 # (no longer semver, so nfpm would keep the v).
 ARCH_VERSION := $(shell echo '$(VERSION)' | sed -E 's/^v//; s/-([0-9]+)-g([0-9a-f]+)/.r\1.g\2/; s/-dirty$$/.dirty/')
+# Without the patch version: the builds take the latest one.
+GO_VERSION := $(shell sed -nE 's/^go ([0-9]+\.[0-9]+).*/\1/p' go.mod)
 BINARY_NAME := mpd-discplayer
 DIST_DIR := dist
 
@@ -28,6 +30,7 @@ define build_arch
 	@docker buildx build \
 		--platform $(2) \
 		--target export \
+		--build-arg GO_VERSION=$(GO_VERSION) \
 		--build-arg VERSION=$(VERSION) \
 		--output type=local,dest=$(DIST_DIR)/tmp-$(1) \
 		-f Dockerfile .

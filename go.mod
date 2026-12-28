@@ -2,6 +2,8 @@ module github.com/b0bbywan/go-mpd-discplayer
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	github.com/b0bbywan/go-disc-cuer v0.7.0
 	github.com/ebitengine/oto/v3 v3.5.1

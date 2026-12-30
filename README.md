@@ -29,6 +29,10 @@
 
 `mpd-discplayer` is a Go-based client designed for seamless integration with MPD (Music Player Daemon). It automates disc and USB playback by generating CUE files for audio discs and managing removable media. It also handles disconnections gracefully and provides configurable audio notifications.
 
+<img width="1076" height="924" alt="image" src="https://github.com/user-attachments/assets/af7ff85f-4202-4117-b836-ecf3c09ea207" /> 
+
+
+
 ## Features
 
 - **Automated Audio Disc Playback:** Detects and plays inserted audio discs using `go-disc-cuer` for CUE file generation.
